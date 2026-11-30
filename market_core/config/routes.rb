@@ -1,0 +1,24 @@
+Rails.application.routes.draw do
+  # Built-in Rails health check (GET /up)
+  get "up" => "rails/health#show", as: :rails_health_check
+
+  namespace :api do
+    resources :listings, only: %i[index create] do
+      collection do
+        get :fee_preview
+      end
+      member do
+        post :buy
+      end
+    end
+
+    resource :stash, only: %i[show], controller: :stash
+    resources :items, only: %i[index]
+    resources :bots, only: %i[index] do
+      collection do
+        post :restock
+      end
+    end
+    resources :transactions, only: %i[index]
+  end
+end

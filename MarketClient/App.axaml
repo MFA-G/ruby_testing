@@ -1,0 +1,44 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MarketClient.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <!-- Tarkov Utilitarian Dark Terminal Overrides -->
+    <Style Selector="Window">
+      <Setter Property="Background" Value="#0E1012" />
+      <Setter Property="Foreground" Value="#E5E0D8" />
+      <Setter Property="FontFamily" Value="Inter, Segoe UI, Ubuntu, sans-serif" />
+    </Style>
+
+    <Style Selector="DataGrid">
+      <Setter Property="Background" Value="#121518" />
+      <Setter Property="RowBackground" Value="#14181C" />
+      <Setter Property="BorderBrush" Value="#262C33" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="GridLinesVisibility" Value="Horizontal" />
+      <Setter Property="HorizontalGridLinesBrush" Value="#1F242A" />
+    </Style>
+
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="Background" Value="#1A1F24" />
+      <Setter Property="Foreground" Value="#C2A878" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#9CA3AF" />
+    </Style>
+
+    <Style Selector="TabItem:selected">
+      <Setter Property="Foreground" Value="#C2A878" />
+    </Style>
+  </Application.Styles>
+
+</Application>

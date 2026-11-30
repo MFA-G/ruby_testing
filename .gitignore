@@ -1,0 +1,33 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example
+
+# Ruby on Rails (market_core)
+market_core/config/master.key
+market_core/config/credentials/*.key
+market_core/log/*
+!market_core/log/.keep
+market_core/tmp/*
+!market_core/tmp/.keep
+!market_core/tmp/pids/.keep
+market_core/storage/*
+market_core/vendor/bundle/
+
+# Go (go-market-engine)
+go-market-engine/bin/
+go-market-engine/*.exe
+go-market-engine/*.test
+go-market-engine/*.out
+
+# .NET / Avalonia (MarketClient)
+MarketClient/bin/
+MarketClient/obj/
+*.user
+*.suo

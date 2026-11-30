@@ -1,0 +1,389 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MarketClient.ViewModels"
+        xmlns:models="using:MarketClient.Models"
+        x:Class="MarketClient.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="RAGMAN // FLEA MARKET TERMINAL"
+        Width="1280" Height="820"
+        MinWidth="960" MinHeight="640">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- ==================== 1. TOP TRADER HUD HEADER ==================== -->
+    <Border Grid.Row="0" Background="#161A1E" BorderBrush="#2A3038" BorderThickness="0,0,0,1" Padding="18,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+          <Border Background="#242018" BorderBrush="#C2A878" BorderThickness="1" CornerRadius="3" Padding="8,4">
+            <TextBlock Text="FLEA MARKET" Foreground="#C2A878" FontWeight="Bold" FontSize="13" LetterSpacing="1.5" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Username}" FontSize="16" FontWeight="Bold" Foreground="#F3EFE8" />
+            <TextBlock Text="{Binding FormattedRep}" FontSize="11" Foreground="#C2A878" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Currency Balances + Live WS Indicator -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+          <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="12,6">
+            <StackPanel Orientation="Horizontal" Spacing="18">
+              <TextBlock Text="{Binding FormattedRoubles}" Foreground="#F5E6C8" FontWeight="Bold" FontSize="15" />
+              <TextBlock Text="{Binding FormattedDollars}" Foreground="#4ADE80" FontWeight="SemiBold" FontSize="14" />
+              <TextBlock Text="{Binding FormattedEuros}" Foreground="#60A5FA" FontWeight="SemiBold" FontSize="14" />
+            </StackPanel>
+          </Border>
+
+          <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="10,6">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Ellipse Width="8" Height="8" Fill="{Binding WsStatusBrush}" />
+              <TextBlock Text="{Binding WsStatusText}" Foreground="{Binding WsStatusBrush}" FontWeight="Bold" FontSize="12" />
+            </StackPanel>
+          </Border>
+
+          <Button Content="↻ SYNC"
+                  Command="{Binding RefreshAllCommand}"
+                  Background="#222830"
+                  Foreground="#E5E0D8"
+                  BorderBrush="#36404C"
+                  Padding="12,6"
+                  FontWeight="SemiBold" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== 2. STATUS FEEDBACK BAR ==================== -->
+    <Border Grid.Row="1" Background="#111417" BorderBrush="#22272E" BorderThickness="0,0,0,1" Padding="18,6">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding StatusMessage}" Foreground="{Binding StatusBrush}" FontSize="12" VerticalAlignment="Center" />
+        <CheckBox Grid.Column="1"
+                  IsChecked="{Binding AutoRefreshEnabled}"
+                  Content="Auto-refresh table on WS events"
+                  FontSize="12"
+                  Foreground="#9CA3AF" />
+      </Grid>
+    </Border>
+
+    <!-- ==================== 3. MAIN TABS ==================== -->
+    <TabControl Grid.Row="2" Margin="14,10,14,10">
+
+      <!-- TAB 1: BROWSE MARKET -->
+      <TabItem Header="BROWSE MARKET">
+        <Grid ColumnDefinitions="210,*" Margin="0,10,0,0">
+
+          <!-- Left Category Sidebar -->
+          <Border Grid.Column="0" Background="#14181C" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,12,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top"
+                         Text="CATEGORIES"
+                         Foreground="#C2A878"
+                         FontWeight="Bold"
+                         FontSize="12"
+                         LetterSpacing="1"
+                         Margin="4,2,0,10" />
+
+              <ListBox ItemsSource="{Binding Categories}"
+                       SelectedItem="{Binding SelectedCategory}"
+                       Background="Transparent"
+                       BorderThickness="0" />
+            </DockPanel>
+          </Border>
+
+          <!-- Right Search Toolbar + Active Listings DataGrid -->
+          <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+              <TextBox Grid.Column="0"
+                       Text="{Binding SearchText}"
+                       PlaceholderText="Search items (LEDX, GPU, Bitcoin, Salewa, Sugar...)"
+                       Background="#14181C"
+                       BorderBrush="#2E353E"
+                       Margin="0,0,10,0" />
+
+              <ComboBox Grid.Column="1"
+                        ItemsSource="{Binding SortOptions}"
+                        SelectedItem="{Binding SelectedSort}"
+                        Width="135"
+                        Margin="0,0,10,0" />
+
+              <Button Grid.Column="2"
+                      Content="REFRESH"
+                      Command="{Binding RefreshListingsCommand}"
+                      Background="#242018"
+                      Foreground="#C2A878"
+                      BorderBrush="#66583E"
+                      Padding="14,6"
+                      FontWeight="SemiBold" />
+            </Grid>
+
+            <DataGrid Grid.Row="1"
+                      ItemsSource="{Binding Listings}"
+                      IsReadOnly="True"
+                      AutoGenerateColumns="False"
+                      CanUserResizeColumns="True"
+                      CanUserSortColumns="False"
+                      RowHeight="40">
+              <DataGrid.Columns>
+                <DataGridTemplateColumn Header="ITEM" Width="2.2*">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:ListingDto">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0">
+                        <Border Width="4" Height="22" Background="{Binding RarityBrush}" CornerRadius="1" />
+                        <TextBlock Text="{Binding ItemName}" Foreground="#F3EFE8" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="*" />
+
+                <DataGridTextColumn Header="SELLER" Binding="{Binding SellerDisplay}" Width="1.2*" />
+
+                <DataGridTemplateColumn Header="PRICE / UNIT" Width="1.1*">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:ListingDto">
+                      <TextBlock Text="{Binding FormattedPrice}"
+                                 Foreground="{Binding DealBrush}"
+                                 FontWeight="Bold"
+                                 VerticalAlignment="Center"
+                                 HorizontalAlignment="Right"
+                                 Margin="0,0,12,0" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="VS BASE" Width="0.8*">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:ListingDto">
+                      <TextBlock Text="{Binding VsBaseDisplay}"
+                                 Foreground="{Binding DealBrush}"
+                                 FontWeight="SemiBold"
+                                 VerticalAlignment="Center"
+                                 HorizontalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="STOCK" Binding="{Binding Quantity}" Width="0.6*" />
+
+                <DataGridTemplateColumn Header="ACTION" Width="105">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:ListingDto">
+                      <Button Content="PURCHASE"
+                              Click="OnBuyListingClick"
+                              Background="#1E3A2A"
+                              Foreground="#4ADE80"
+                              BorderBrush="#2E6B47"
+                              FontSize="11"
+                              FontWeight="Bold"
+                              Padding="10,4"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </Grid>
+        </Grid>
+      </TabItem>
+
+      <!-- TAB 2: MY STASH / SELL -->
+      <TabItem Header="MY STASH / SELL">
+        <Grid RowDefinitions="2*,Auto,*" Margin="0,10,0,0">
+
+          <!-- Owned Stash DataGrid -->
+          <DockPanel Grid.Row="0">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+              <TextBlock Text="PLAYER STASH INVENTORY" Foreground="#C2A878" FontWeight="Bold" FontSize="13" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="REFRESH STASH" Command="{Binding RefreshStashCommand}" Padding="12,4" />
+            </Grid>
+
+            <DataGrid ItemsSource="{Binding StashItems}"
+                      IsReadOnly="True"
+                      AutoGenerateColumns="False"
+                      RowHeight="40">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="ITEM" Binding="{Binding ItemName}" Width="2.2*" />
+                <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="*" />
+                <DataGridTemplateColumn Header="ORIGIN" Width="0.8*">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:StashItemDto">
+                      <TextBlock Text="{Binding FirBadge}"
+                                 Foreground="{Binding FirBrush}"
+                                 FontWeight="Bold"
+                                 VerticalAlignment="Center"
+                                 HorizontalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="BASE VALUE" Binding="{Binding FormattedBasePrice}" Width="*" />
+                <DataGridTextColumn Header="OWNED" Binding="{Binding Quantity}" Width="0.7*" />
+                <DataGridTemplateColumn Header="SELL" Width="140">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate x:DataType="models:StashItemDto">
+                      <Button Content="LIST ON MARKET"
+                              Click="OnOpenListModalClick"
+                              Background="#2B2314"
+                              Foreground="#F59E0B"
+                              BorderBrush="#7A5B1F"
+                              FontSize="11"
+                              FontWeight="Bold"
+                              Padding="10,4"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+
+          <TextBlock Grid.Row="1"
+                     Text="{Binding ActiveListingsHeader}"
+                     Foreground="#C2A878"
+                     FontWeight="Bold"
+                     FontSize="12"
+                     Margin="0,14,0,6" />
+
+          <!-- Player's Active Offers -->
+          <DataGrid Grid.Row="2"
+                    ItemsSource="{Binding MyActiveListings}"
+                    IsReadOnly="True"
+                    AutoGenerateColumns="False"
+                    RowHeight="34">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="ITEM" Binding="{Binding ItemName}" Width="2*" />
+              <DataGridTextColumn Header="YOUR PRICE" Binding="{Binding FormattedPrice}" Width="*" />
+              <DataGridTextColumn Header="REMAINING" Binding="{Binding Quantity}" Width="0.8*" />
+              <DataGridTextColumn Header="STATUS" Binding="{Binding Status}" Width="0.8*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+      </TabItem>
+
+      <!-- TAB 3: LIVE ACTIVITY LOG -->
+      <TabItem Header="LIVE ACTIVITY LOG">
+        <DockPanel Margin="0,10,0,0">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <TextBlock Text="REAL-TIME MARKET STREAM (GO WEBSOCKET)" Foreground="#C2A878" FontWeight="Bold" FontSize="13" />
+              <TextBlock Text="{Binding LiveEventsCount, StringFormat='({0} events received)'}" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="CLEAR LOG" Command="{Binding ClearActivityLogCommand}" Padding="10,4" />
+          </Grid>
+
+          <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4">
+            <ListBox ItemsSource="{Binding ActivityLogs}" Background="Transparent" BorderThickness="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="models:ActivityLogEntry">
+                  <Grid ColumnDefinitions="72,62,*" Margin="2,2">
+                    <TextBlock Grid.Column="0" Text="{Binding Time}" Foreground="#6B7280" FontFamily="Monospace" FontSize="12" />
+                    <TextBlock Grid.Column="1" Text="{Binding Tag}" Foreground="{Binding TagBrush}" FontWeight="Bold" FontFamily="Monospace" FontSize="12" />
+                    <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{Binding MessageBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+
+    <!-- ==================== 4. LIVE FOOTER TICKER ==================== -->
+    <Border Grid.Row="3" Background="#161A1E" BorderBrush="#2A3038" BorderThickness="0,1,0,0" Padding="16,8">
+      <Grid ColumnDefinitions="Auto,*">
+        <TextBlock Grid.Column="0" Text="LIVE TICKER  ▸  " Foreground="#C2A878" FontWeight="Bold" FontSize="12" />
+        <TextBlock Grid.Column="1" Text="{Binding LatestTickerText}" Foreground="{Binding LatestTickerBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <!-- ==================== 5. LIST ON MARKET MODAL OVERLAY ==================== -->
+    <Border Grid.RowSpan="4"
+            IsVisible="{Binding IsListModalOpen}"
+            Background="#CC07090B">
+      <Border Width="460"
+              VerticalAlignment="Center"
+              HorizontalAlignment="Center"
+              Background="#181C21"
+              BorderBrush="#C2A878"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="22">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="ADD OFFER — FLEA MARKET" Foreground="#C2A878" FontWeight="Bold" FontSize="15" LetterSpacing="1" />
+            <Button Grid.Column="1" Content="✕" Command="{Binding CloseListModalCommand}" Background="Transparent" BorderThickness="0" Foreground="#9CA3AF" />
+          </Grid>
+
+          <!-- Item summary card -->
+          <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding SelectedStashItem.ItemName}" FontSize="16" FontWeight="Bold" Foreground="#F3EFE8" />
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <TextBlock Text="{Binding SelectedStashItem.Category}" Foreground="#9CA3AF" FontSize="12" />
+                <TextBlock Text="{Binding SelectedStashItem.FormattedBasePrice, StringFormat='Base: {0}'}" Foreground="#C2A878" FontSize="12" />
+                <TextBlock Text="{Binding SelectedStashItem.Quantity, StringFormat='Owned: {0}'}" Foreground="#4ADE80" FontSize="12" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Price input + Quick Presets -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="PRICE PER UNIT (ROUBLES)" Foreground="#9CA3AF" FontSize="11" FontWeight="SemiBold" />
+            <TextBox Text="{Binding ListPriceText}" Background="#111417" BorderBrush="#36404C" FontSize="14" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Dump -25% (Bait Snipers)" Command="{Binding ApplyPricePresetCommand}" CommandParameter="dump" FontSize="11" Padding="8,4" />
+              <Button Content="-5% Undercut" Command="{Binding ApplyPricePresetCommand}" CommandParameter="undercut" FontSize="11" Padding="8,4" />
+              <Button Content="Base" Command="{Binding ApplyPricePresetCommand}" CommandParameter="base" FontSize="11" Padding="8,4" />
+              <Button Content="+5%" Command="{Binding ApplyPricePresetCommand}" CommandParameter="plus5" FontSize="11" Padding="8,4" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Quantity input -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="QUANTITY" Foreground="#9CA3AF" FontSize="11" FontWeight="SemiBold" />
+            <TextBox Text="{Binding ListQuantityText}" Background="#111417" BorderBrush="#36404C" FontSize="14" Width="120" HorizontalAlignment="Left" />
+          </StackPanel>
+
+          <!-- Live Tarkov Fee Calculator Preview -->
+          <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Tarkov Listing Fee (Rails):" Foreground="#9CA3AF" FontSize="12" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding FeePreviewText}" Foreground="{Binding FeePreviewBrush}" FontWeight="Bold" FontSize="13" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Expected Net Proceeds:" Foreground="#9CA3AF" FontSize="12" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NetProceedsText}" Foreground="#4ADE80" FontWeight="SemiBold" FontSize="12" />
+            </Grid>
+          </Border>
+
+          <TextBlock Text="{Binding ModalErrorText}"
+                     IsVisible="{Binding ModalErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Foreground="#F87171"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
+
+          <!-- Modal Action Buttons -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+            <Button Grid.Column="0"
+                    Content="CANCEL"
+                    Command="{Binding CloseListModalCommand}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Padding="0,10" />
+            <Button Grid.Column="1"
+                    Content="PLACE OFFER"
+                    Command="{Binding ConfirmCreateListingCommand}"
+                    IsEnabled="{Binding CanConfirmListing}"
+                    Background="#2B2314"
+                    Foreground="#F59E0B"
+                    BorderBrush="#9E7628"
+                    FontWeight="Bold"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Padding="0,10" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+  </Grid>
+</Window>

@@ -1,0 +1,147 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using MarketClient.Models;
+
+namespace MarketClient.Services;
+
+public sealed class MarketApiException : Exception
+{
+    public int StatusCode { get; }
+    public string ErrorCode { get; }
+
+    public MarketApiException(int statusCode, string errorCode, string message)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        ErrorCode = errorCode;
+    }
+}
+
+/// <summary>
+/// Typed REST client for market_core (Rails API on :3000).
+/// Similar to an axios service wrapper in Node/React, backed by .NET's pooled HttpClient.
+/// </summary>
+public sealed class MarketApiClient : IDisposable
+{
+    private readonly HttpClient _http;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public string BaseUrl { get; }
+    public string Username { get; }
+
+    public MarketApiClient(string? baseUrl = null, string? username = null)
+    {
+        BaseUrl = (baseUrl ?? Environment.GetEnvironmentVariable("RAILS_API_URL") ?? "http://127.0.0.1:3000")
+            .TrimEnd('/');
+        Username = username ?? Environment.GetEnvironmentVariable("TRADER_USERNAME") ?? "player_1";
+
+        _http = new HttpClient
+        {
+            BaseAddress = new Uri(BaseUrl + "/"),
+            Timeout = TimeSpan.FromSeconds(8)
+        };
+        _http.DefaultRequestHeaders.Add("Accept", "application/json");
+        _http.DefaultRequestHeaders.Add("X-Username", Username);
+    }
+
+    public async Task<ItemsResponse> GetItemsAsync(CancellationToken ct = default)
+    {
+        return await SendAsync<ItemsResponse>(HttpMethod.Get, "api/items", null, ct);
+    }
+
+    public async Task<ListingsResponse> GetListingsAsync(
+        string? category = null,
+        string? searchQuery = null,
+        string sort = "price_asc",
+        int limit = 150,
+        CancellationToken ct = default)
+    {
+        var query = new List<string> { $"sort={Uri.EscapeDataString(sort)}", $"limit={limit}" };
+        if (!string.IsNullOrWhiteSpace(category) && category != "All")
+            query.Add($"category={Uri.EscapeDataString(category)}");
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+            query.Add($"q={Uri.EscapeDataString(searchQuery.Trim())}");
+
+        var path = "api/listings?" + string.Join("&", query);
+        return await SendAsync<ListingsResponse>(HttpMethod.Get, path, null, ct);
+    }
+
+    public async Task<StashResponse> GetStashAsync(CancellationToken ct = default)
+    {
+        return await SendAsync<StashResponse>(HttpMethod.Get, "api/stash", null, ct);
+    }
+
+    public async Task<TransactionsResponse> GetRecentTransactionsAsync(int limit = 30, CancellationToken ct = default)
+    {
+        return await SendAsync<TransactionsResponse>(HttpMethod.Get, $"api/transactions?limit={limit}", null, ct);
+    }
+
+    public async Task<FeePreviewResponse> GetFeePreviewAsync(
+        long itemId,
+        long pricePerUnit,
+        int quantity,
+        CancellationToken ct = default)
+    {
+        var path = $"api/listings/fee_preview?item_id={itemId}&price_per_unit={pricePerUnit}&quantity={quantity}";
+        return await SendAsync<FeePreviewResponse>(HttpMethod.Get, path, null, ct);
+    }
+
+    public async Task<CreateListingResponse> CreateListingAsync(
+        long itemId,
+        long pricePerUnit,
+        int quantity,
+        bool? foundInRaid = null,
+        CancellationToken ct = default)
+    {
+        var payload = new
+        {
+            item_id = itemId,
+            price_per_unit = pricePerUnit,
+            quantity,
+            found_in_raid = foundInRaid
+        };
+        return await SendAsync<CreateListingResponse>(HttpMethod.Post, "api/listings", payload, ct);
+    }
+
+    public async Task<BuyListingResponse> BuyListingAsync(
+        long listingId,
+        int? quantity = null,
+        CancellationToken ct = default)
+    {
+        object? payload = quantity.HasValue ? new { quantity = quantity.Value } : new { };
+        return await SendAsync<BuyListingResponse>(HttpMethod.Post, $"api/listings/{listingId}/buy", payload, ct);
+    }
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            req.Content = JsonContent.Create(body);
+        }
+
+        using var resp = await _http.SendAsync(req, ct);
+        var raw = await resp.Content.ReadAsStringAsync(ct);
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            ApiErrorResponse? parsed = null;
+            try { parsed = JsonSerializer.Deserialize<ApiErrorResponse>(raw, JsonOptions); }
+            catch { /* non-JSON error body */ }
+
+            var message = !string.IsNullOrWhiteSpace(parsed?.Message)
+                ? parsed.Message
+                : $"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}";
+
+            throw new MarketApiException((int)resp.StatusCode, parsed?.Error ?? "http_error", message);
+        }
+
+        return JsonSerializer.Deserialize<T>(raw, JsonOptions)
+               ?? throw new InvalidOperationException($"Empty JSON response from {path}");
+    }
+
+    public void Dispose() => _http.Dispose();
+}
