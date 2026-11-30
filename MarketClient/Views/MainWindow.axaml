@@ -291,8 +291,8 @@
     <!-- ==================== 4. LIVE FOOTER TICKER ==================== -->
     <Border Grid.Row="3" Background="#161A1E" BorderBrush="#2A3038" BorderThickness="0,1,0,0" Padding="16,8">
       <Grid ColumnDefinitions="Auto,*">
-        <TextBlock Grid.Column="0" Text="LIVE TICKER  ▸  " Foreground="#C2A878" FontWeight="Bold" FontSize="12" />
-        <TextBlock Grid.Column="1" Text="{Binding LatestTickerText}" Foreground="{Binding LatestTickerBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="0" Content="LIVE TICKER  ▸  " Command="{Binding ToggleTickerCommand}" Background="Transparent" BorderThickness="0" Foreground="#C2A878" FontWeight="Bold" FontSize="12" Padding="0" Cursor="Hand"/>
+        <TextBlock Grid.Column="1" IsVisible="{Binding IsTickerVisible}" Text="{Binding LatestTickerText}" Foreground="{Binding LatestTickerBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </Grid>
     </Border>
 

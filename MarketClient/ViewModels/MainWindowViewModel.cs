@@ -58,6 +58,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _canConfirmListing;
     [ObservableProperty] private string _modalErrorText = "";
 
+    [ObservableProperty] private bool isTickerVisible = true;
+
     public ObservableCollection<string> Categories { get; } = ["All"];
     public ObservableCollection<string> SortOptions { get; } = ["price_asc", "price_desc", "newest"];
     public ObservableCollection<ListingDto> Listings { get; } = [];
@@ -411,6 +413,12 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    [RelayCommand]
+    private void ToggleTicker()
+    {
+        IsTickerVisible = !IsTickerVisible;
+    }
+
     private void HandleWsEvent(MarketEventDto ev)
     {
         Dispatcher.UIThread.Post(() =>
@@ -508,12 +516,22 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         };
     }
 
+    
     private void AddLogEntry(ActivityLogEntry entry)
     {
         ActivityLogs.Insert(0, entry);
         while (ActivityLogs.Count > 250)
             ActivityLogs.RemoveAt(ActivityLogs.Count - 1);
     }
+
+    // DISABLED: Testing is postponed
+    // private void AddLogEntry(ActivityLogEntry entry)
+    // {
+    //     ActivityLogs.Add(entry);
+
+    //     while (ActivityLogs.Count > 250)
+    //         ActivityLogs.RemoveAt(0);
+    // }
 
     private void SetStatus(string message, IBrush brush)
     {
