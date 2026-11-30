@@ -4,6 +4,7 @@ Thumbs.db
 *.swp
 *.swo
 .vscode/
+.history/
 .idea/
 .env
 .env.*
