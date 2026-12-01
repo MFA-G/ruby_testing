@@ -40,7 +40,7 @@ module Api
     end
 
     test "GET /api/stash returns player currencies, stash items, and active listings" do
-      get "/api/stash", as: :json
+      get "/api/stash", headers: { "X-Username" => @player.username }, as: :json
       assert_response :ok
 
       body = JSON.parse(response.body)
@@ -70,11 +70,13 @@ module Api
     end
 
     test "GET /api/listings/fee_preview computes dynamic listing fee" do
-      get "/api/listings/fee_preview", params: {
-        item_id: @med_item.id,
-        price_per_unit: 30_000,
-        quantity: 2
-      }
+      get "/api/listings/fee_preview",
+          params: {
+            item_id: @med_item.id,
+            price_per_unit: 30_000,
+            quantity: 2
+          },
+          headers: { "X-Username" => @player.username }
       assert_response :ok
 
       body = JSON.parse(response.body)
@@ -101,8 +103,10 @@ module Api
       assert_response :unprocessable_content
       assert_equal "self_purchase", JSON.parse(response.body)["error"]
 
-      # Player buys the listing (default X-Username = player_1)
-      post "/api/listings/#{listing_id}/buy", as: :json
+      # Player buys the listing
+      post "/api/listings/#{listing_id}/buy",
+           headers: { "X-Username" => @player.username },
+           as: :json
       assert_response :ok
 
       purchase = JSON.parse(response.body)
@@ -111,7 +115,9 @@ module Api
       assert_equal 2_000_000 - 550_000, purchase["buyer_roubles"]
 
       # Second buy attempt returns 409 Conflict
-      post "/api/listings/#{listing_id}/buy", as: :json
+      post "/api/listings/#{listing_id}/buy",
+           headers: { "X-Username" => @player.username },
+           as: :json
       assert_response :conflict
       assert_equal "listing_unavailable", JSON.parse(response.body)["error"]
 

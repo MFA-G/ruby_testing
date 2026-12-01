@@ -49,10 +49,16 @@ public sealed class ListingDto
     [JsonPropertyName("expires_at")] public string ExpiresAt { get; set; } = "";
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = "";
 
+    [JsonIgnore] public long CurrentUserId { get; set; }
+
     // Computed display helpers for fast DataGrid rendering
     public string FormattedPrice => $"{PricePerUnit:N0} ₽";
     public string FormattedBasePrice => $"{BasePrice:N0} ₽";
-    public string SellerDisplay => SellerIsBot ? SellerUsername : $"{SellerUsername} (YOU)";
+
+    // DISABLED: Testing updated display methods to accomodate the new login feature.
+    // public string SellerDisplay => SellerIsBot ? SellerUsername : $"{SellerUsername} (YOU)";
+
+    public string SellerDisplay => !SellerIsBot && SellerId == CurrentUserId ? $"{SellerUsername} (YOU)" : SellerUsername;
     public double RatioToBase => BasePrice > 0 ? (double)PricePerUnit / BasePrice : 1.0;
 
     public string VsBaseDisplay
@@ -197,4 +203,16 @@ public sealed class ActivityLogEntry
     public IBrush TagBrush { get; init; } = UiBrushes.Muted;
     public string Message { get; init; } = "";
     public IBrush MessageBrush { get; init; } = UiBrushes.Bone;
+}
+
+public sealed class LoginResponse
+{
+    [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+    [JsonPropertyName("created")] public bool Created { get; set; }
+}
+
+public static class Session
+{
+    public static UserDto? CurrentUser { get; set; }
+    public static long CurrentUserId => CurrentUser?.Id ?? -1;
 }

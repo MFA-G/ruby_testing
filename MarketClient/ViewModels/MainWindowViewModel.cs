@@ -22,8 +22,17 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _refreshScheduled;
     private bool _disposed;
 
+    // --- Login State ---
+    [ObservableProperty] private bool _isLoggedIn;
+    [ObservableProperty] private bool _isLoggingIn;
+    [ObservableProperty] private string _loginUsernameInput = "";
+    [ObservableProperty] private string _loginErrorText = "";
+
+    public bool CanLogin => !IsLoggingIn;
+    partial void OnIsLoggingInChanged(bool value) => OnPropertyChanged(nameof(CanLogin));
+
     // --- Header / Player State ---
-    [ObservableProperty] private string _username = "player_1";
+    [ObservableProperty] private string _username = "";
     [ObservableProperty] private long _roubles;
     [ObservableProperty] private long _dollars;
     [ObservableProperty] private long _euros;
@@ -105,7 +114,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _api = new MarketApiClient();
         _ws = new MarketWebSocketClient();
-        Username = _api.Username;
+        LoginUsernameInput = _api.Username;
 
         _ws.ConnectionStateChanged += HandleWsStateChanged;
         _ws.EventReceived += HandleWsEvent;
@@ -115,7 +124,71 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _ws.Start();
         await LoadCatalogAsync();
-        await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync());
+        await Task.WhenAll(RefreshListingsAsync(), LoadRecentTradesAsync());
+    }
+
+    [RelayCommand]
+    public async Task LoginAsync()
+    {
+        var desired = LoginUsernameInput.Trim();
+        if (string.IsNullOrWhiteSpace(desired))
+        {
+            LoginErrorText = "Please enter a username.";
+            return;
+        }
+
+        try
+        {
+            IsLoggingIn = true;
+            LoginErrorText = "";
+
+            var resp = await _api.LoginAsync(desired);
+            Session.CurrentUser = resp.User;
+            Username = resp.User.Username;
+            Roubles = resp.User.Roubles;
+            Dollars = resp.User.Dollars;
+            Euros = resp.User.Euros;
+            TraderReputation = resp.User.TraderReputation;
+            IsLoggedIn = true;
+
+            SetStatus(
+                resp.Created
+                    ? $"Created new trader account '{Username}' ({Roubles:N0} ₽)."
+                    : $"Logged in as '{Username}'.",
+                UiBrushes.Green);
+
+            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync());
+        }
+        catch (MarketApiException ex)
+        {
+            LoginErrorText = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            LoginErrorText = $"Connection error: {ex.Message}";
+        }
+        finally
+        {
+            IsLoggingIn = false;
+        }
+    }
+
+    [RelayCommand]
+    public void SwitchUser()
+    {
+        _api.ClearUsername();
+        Session.CurrentUser = null;
+        IsLoggedIn = false;
+        IsListModalOpen = false;
+        Username = "";
+        Roubles = 0;
+        Dollars = 0;
+        Euros = 0;
+        TraderReputation = 0;
+        StashItems.Clear();
+        MyActiveListings.Clear();
+        OnPropertyChanged(nameof(ActiveListingsHeader));
+        LoginErrorText = "";
     }
 
     private async Task LoadCatalogAsync()
@@ -154,22 +227,58 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             // foreach (var listing in resp.Listings)
             //     Listings.Add(listing);
 
+            foreach (var listing in resp.Listings)
+            {
+                listing.CurrentUserId = Session.CurrentUserId;
+            }
+
+            //TEMPORARILY DISABLED: To test out updated methods
+            // await Dispatcher.UIThread.InvokeAsync(() =>
+            // {
+            //     var incoming = resp.Listings.ToDictionary(x => x.Id);
+
+            //     // Hapus listing yang sudah tidak tersedia.
+            //     for (int i = Listings.Count - 1; i >= 0; i--)
+            //     {
+            //         if (!incoming.ContainsKey(Listings[i].Id))
+            //             Listings.RemoveAt(i);
+            //     }
+
+            //     // Tambahkan listing baru.
+            //     foreach (var listing in resp.Listings)
+            //     {
+            //         listing.CurrentUserId = Session.CurrentUserId;
+
+            //         if (!Listings.Any(x => x.Id == listing.Id))
+            //             Listings.Add(listing);
+            //     }
+            // });
+
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 var incoming = resp.Listings.ToDictionary(x => x.Id);
 
-                // Hapus listing yang sudah tidak tersedia.
                 for (int i = Listings.Count - 1; i >= 0; i--)
                 {
                     if (!incoming.ContainsKey(Listings[i].Id))
                         Listings.RemoveAt(i);
                 }
 
-                // Tambahkan listing baru.
                 foreach (var listing in resp.Listings)
                 {
-                    if (!Listings.Any(x => x.Id == listing.Id))
+                    listing.CurrentUserId = Session.CurrentUserId;
+
+                    var existing = Listings.FirstOrDefault(x => x.Id == listing.Id);
+
+                    if (existing == null)
+                    {
                         Listings.Add(listing);
+                    }
+                    else
+                    {
+                        var index = Listings.IndexOf(existing);
+                        Listings[index] = listing;
+                    }
                 }
             });
 
@@ -189,9 +298,12 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task RefreshStashAsync()
     {
+        if (!IsLoggedIn) return;
+
         try
         {
             var resp = await _api.GetStashAsync();
+            Session.CurrentUser = resp.User;
             Username = resp.User.Username;
             Roubles = resp.User.Roubles;
             Dollars = resp.User.Dollars;

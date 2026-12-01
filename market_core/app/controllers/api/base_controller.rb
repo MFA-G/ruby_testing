@@ -7,6 +7,12 @@ module Api
     # rather than Rails auto-wrapping columns into params[:model_name].
     wrap_parameters false
 
+    class UnauthorizedError < StandardError; end
+
+    rescue_from UnauthorizedError do |e|
+      render json: { error: "unauthorized", message: e.message }, status: :unauthorized
+    end
+
     rescue_from ActiveRecord::RecordNotFound do |e|
       render json: { error: "not_found", message: e.message }, status: :not_found
     end
@@ -46,9 +52,23 @@ module Api
 
     def current_user
       @current_user ||= begin
-        username = request.headers["X-Username"].presence || "player_1"
+        username = request.headers["X-Username"].presence
+        raise UnauthorizedError, "X-Username header is required" if username.nil?
+
         User.find_by!(username: username)
       end
+    end
+
+    def serialize_user(user)
+      {
+        id: user.id,
+        username: user.username,
+        roubles: user.roubles,
+        dollars: user.dollars,
+        euros: user.euros,
+        trader_reputation: user.trader_reputation.to_f,
+        is_bot: user.is_bot
+      }
     end
 
     def serialize_item(item)
