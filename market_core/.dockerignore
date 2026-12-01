@@ -27,6 +27,8 @@
 # Ignore CI service files.
 /.github
 
+/.history
+
 # Ignore development files
 /.devcontainer
 

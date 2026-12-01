@@ -47,6 +47,14 @@
                   BorderBrush="#36404C"
                   Padding="12,6"
                   FontWeight="SemiBold" />
+
+          <Button Content="SWITCH USER"
+                  Command="{Binding SwitchUserCommand}"
+                  Background="#1C2127"
+                  Foreground="#C2A878"
+                  BorderBrush="#4A3F2B"
+                  Padding="12,6"
+                  FontWeight="SemiBold" />
         </StackPanel>
       </Grid>
     </Border>
@@ -381,6 +389,63 @@
                     HorizontalContentAlignment="Center"
                     Padding="0,10" />
           </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- ==================== 5. TRADER LOGIN OVERLAY ==================== -->
+    <Border Grid.RowSpan="4"
+            IsVisible="{Binding !IsLoggedIn}"
+            Background="#EE0B0D10"
+            ZIndex="100">
+      <Border Width="420"
+              VerticalAlignment="Center"
+              HorizontalAlignment="Center"
+              Background="#181C21"
+              BorderBrush="#C2A878"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="28">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="6">
+            <Border Background="#242018" BorderBrush="#C2A878" BorderThickness="1" CornerRadius="3" Padding="8,4" HorizontalAlignment="Left">
+              <TextBlock Text="RAGMAN // TRADER AUTH" Foreground="#C2A878" FontWeight="Bold" FontSize="11" LetterSpacing="1.5" />
+            </Border>
+            <TextBlock Text="Flea Market Terminal" FontSize="22" FontWeight="Bold" Foreground="#F3EFE8" Margin="0,4,0,0" />
+            <TextBlock Text="Enter a username to sign in. New usernames are registered automatically with 500,000 ₽ starter funds. Bot accounts cannot log in."
+                       FontSize="12"
+                       Foreground="#9CA3AF"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="TRADER USERNAME" Foreground="#9CA3AF" FontSize="11" FontWeight="SemiBold" />
+            <TextBox Text="{Binding LoginUsernameInput}"
+                     PlaceholderText="e.g. player_1 or ghost_pmc"
+                     Background="#111417"
+                     BorderBrush="#36404C"
+                     Foreground="#F3EFE8"
+                     FontSize="14"
+                     Padding="10,8" />
+          </StackPanel>
+
+          <TextBlock Text="{Binding LoginErrorText}"
+                     IsVisible="{Binding LoginErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Foreground="#F87171"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
+
+          <Button Content="ENTER FLEA MARKET"
+                  Command="{Binding LoginCommand}"
+                  IsEnabled="{Binding CanLogin}"
+                  IsDefault="True"
+                  Background="#2B2314"
+                  Foreground="#F59E0B"
+                  BorderBrush="#9E7628"
+                  FontWeight="Bold"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center"
+                  Padding="0,12" />
         </StackPanel>
       </Border>
     </Border>

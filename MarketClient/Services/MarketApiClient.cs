@@ -30,13 +30,13 @@ public sealed class MarketApiClient : IDisposable
     };
 
     public string BaseUrl { get; }
-    public string Username { get; }
+    public string Username { get; private set; }
 
     public MarketApiClient(string? baseUrl = null, string? username = null)
     {
         BaseUrl = (baseUrl ?? Environment.GetEnvironmentVariable("RAILS_API_URL") ?? "http://127.0.0.1:3000")
             .TrimEnd('/');
-        Username = username ?? Environment.GetEnvironmentVariable("TRADER_USERNAME") ?? "player_1";
+        Username = (username ?? Environment.GetEnvironmentVariable("TRADER_USERNAME") ?? "").Trim();
 
         _http = new HttpClient
         {
@@ -44,7 +44,38 @@ public sealed class MarketApiClient : IDisposable
             Timeout = TimeSpan.FromSeconds(8)
         };
         _http.DefaultRequestHeaders.Add("Accept", "application/json");
-        _http.DefaultRequestHeaders.Add("X-Username", Username);
+        if (!string.IsNullOrWhiteSpace(Username))
+        {
+            _http.DefaultRequestHeaders.Add("X-Username", Username);
+        }
+    }
+
+    public void SetUsername(string username)
+    {
+        Username = username.Trim();
+        _http.DefaultRequestHeaders.Remove("X-Username");
+        if (!string.IsNullOrWhiteSpace(Username))
+        {
+            _http.DefaultRequestHeaders.Add("X-Username", Username);
+        }
+    }
+
+    public void ClearUsername()
+    {
+        Username = "";
+        _http.DefaultRequestHeaders.Remove("X-Username");
+    }
+
+    public async Task<LoginResponse> LoginAsync(string username, CancellationToken ct = default)
+    {
+        var resp = await SendAsync<LoginResponse>(
+            HttpMethod.Post,
+            "api/session",
+            new { username = username.Trim() },
+            ct);
+
+        SetUsername(resp.User.Username);
+        return resp;
     }
 
     public async Task<ItemsResponse> GetItemsAsync(CancellationToken ct = default)
@@ -59,24 +90,30 @@ public sealed class MarketApiClient : IDisposable
         int limit = 150,
         CancellationToken ct = default)
     {
-        var query = new List<string> { $"sort={Uri.EscapeDataString(sort)}", $"limit={limit}" };
+        var query = new List<string>
+        {
+            $"sort={Uri.EscapeDataString(sort)}",
+            $"limit={limit}"
+        };
+
         if (!string.IsNullOrWhiteSpace(category) && category != "All")
             query.Add($"category={Uri.EscapeDataString(category)}");
+
         if (!string.IsNullOrWhiteSpace(searchQuery))
             query.Add($"q={Uri.EscapeDataString(searchQuery.Trim())}");
 
-        var path = "api/listings?" + string.Join("&", query);
+        var path = $"api/listings?{string.Join("&", query)}";
         return await SendAsync<ListingsResponse>(HttpMethod.Get, path, null, ct);
+    }
+
+    public async Task<TransactionsResponse> GetRecentTransactionsAsync(int limit = 25, CancellationToken ct = default)
+    {
+        return await SendAsync<TransactionsResponse>(HttpMethod.Get, $"api/transactions?limit={limit}", null, ct);
     }
 
     public async Task<StashResponse> GetStashAsync(CancellationToken ct = default)
     {
         return await SendAsync<StashResponse>(HttpMethod.Get, "api/stash", null, ct);
-    }
-
-    public async Task<TransactionsResponse> GetRecentTransactionsAsync(int limit = 30, CancellationToken ct = default)
-    {
-        return await SendAsync<TransactionsResponse>(HttpMethod.Get, $"api/transactions?limit={limit}", null, ct);
     }
 
     public async Task<FeePreviewResponse> GetFeePreviewAsync(
@@ -93,16 +130,10 @@ public sealed class MarketApiClient : IDisposable
         long itemId,
         long pricePerUnit,
         int quantity,
-        bool? foundInRaid = null,
+        bool foundInRaid = true,
         CancellationToken ct = default)
     {
-        var payload = new
-        {
-            item_id = itemId,
-            price_per_unit = pricePerUnit,
-            quantity,
-            found_in_raid = foundInRaid
-        };
+        var payload = new { item_id = itemId, price_per_unit = pricePerUnit, quantity, found_in_raid = foundInRaid };
         return await SendAsync<CreateListingResponse>(HttpMethod.Post, "api/listings", payload, ct);
     }
 

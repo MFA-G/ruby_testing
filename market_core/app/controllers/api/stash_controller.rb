@@ -14,15 +14,7 @@ module Api
                                     .order(created_at: :desc)
 
       render json: {
-        user: {
-          id: current_user.id,
-          username: current_user.username,
-          roubles: current_user.roubles,
-          dollars: current_user.dollars,
-          euros: current_user.euros,
-          trader_reputation: current_user.trader_reputation.to_f,
-          is_bot: current_user.is_bot
-        },
+        user: serialize_user(current_user),
         stash_items: stash_items.map do |si|
           {
             id: si.id,
