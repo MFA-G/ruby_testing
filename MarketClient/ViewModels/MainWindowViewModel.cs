@@ -149,9 +149,29 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             IsLoading = true;
             var resp = await _api.GetListingsAsync(SelectedCategory, SearchText, SelectedSort, 150);
 
-            Listings.Clear();
-            foreach (var listing in resp.Listings)
-                Listings.Add(listing);
+            // DISABLED: Break
+            // Listings.Clear();
+            // foreach (var listing in resp.Listings)
+            //     Listings.Add(listing);
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var incoming = resp.Listings.ToDictionary(x => x.Id);
+
+                // Hapus listing yang sudah tidak tersedia.
+                for (int i = Listings.Count - 1; i >= 0; i--)
+                {
+                    if (!incoming.ContainsKey(Listings[i].Id))
+                        Listings.RemoveAt(i);
+                }
+
+                // Tambahkan listing baru.
+                foreach (var listing in resp.Listings)
+                {
+                    if (!Listings.Any(x => x.Id == listing.Id))
+                        Listings.Add(listing);
+                }
+            });
 
             if (StatusMessage.StartsWith("Connecting"))
                 SetStatus($"Connected to {_api.BaseUrl} — {resp.Count} active offers.", UiBrushes.Green);
@@ -457,7 +477,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             try
             {
-                await Task.Delay(500);
+                await Task.Delay(2000); //previously 500
                 if (!_disposed)
                     await Dispatcher.UIThread.InvokeAsync(() => RefreshListingsAsync());
             }
