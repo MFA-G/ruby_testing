@@ -294,6 +294,10 @@
           </Border>
         </DockPanel>
       </TabItem>
+
+      <TabItem Header="SETTINGS">
+        
+      </TabItem>
     </TabControl>
 
     <!-- ==================== 4. LIVE FOOTER TICKER ==================== -->
