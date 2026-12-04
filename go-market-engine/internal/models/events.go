@@ -141,3 +141,79 @@ type PriceUpdateEvent struct {
 	DeltaPercent  float64 `json:"delta_percent"`
 	Timestamp     string  `json:"timestamp"`
 }
+
+type ListingUpdatedEvent struct {
+	Event            string `json:"event"` // "LISTING_UPDATED"
+	ListingID        int64  `json:"listing_id"`
+	ItemID           int64  `json:"item_id"`
+	ItemName         string `json:"item_name"`
+	Category         string `json:"category"`
+	BasePrice        int64  `json:"base_price"`
+	PreviousPrice    int64  `json:"previous_price"`
+	PricePerUnit     int64  `json:"price_per_unit"`
+	PreviousQuantity int    `json:"previous_quantity"`
+	Quantity         int    `json:"quantity"`
+	FeePaid          int64  `json:"fee_paid"`
+	FeeDelta         int64  `json:"fee_delta"`
+	SellerID         int64  `json:"seller_id"`
+	SellerUsername   string `json:"seller_username"`
+	ExpiresAt        string `json:"expires_at"`
+	Timestamp        string `json:"timestamp"`
+}
+
+type ListingCancelledEvent struct {
+	Event             string `json:"event"` // "LISTING_CANCELLED"
+	ListingID         int64  `json:"listing_id"`
+	ItemID            int64  `json:"item_id"`
+	ItemName          string `json:"item_name"`
+	Category          string `json:"category"`
+	BasePrice         int64  `json:"base_price"`
+	PricePerUnit      int64  `json:"price_per_unit"`
+	CancelledQuantity int    `json:"cancelled_quantity"`
+	CancellationFee   int64  `json:"cancellation_fee"`
+	FeeRefund         int64  `json:"fee_refund"`
+	SellerID          int64  `json:"seller_id"`
+	SellerUsername    string `json:"seller_username"`
+	Timestamp         string `json:"timestamp"`
+}
+
+type ClaimDropsRequest struct {
+	Count    int  `json:"count,omitempty"`
+	ClaimAll bool `json:"claim_all,omitempty"`
+}
+
+type DropStatus struct {
+	DropsAvailable       int     `json:"drops_available"`
+	MaxDrops             int     `json:"max_drops"`
+	DropsPerDay          int     `json:"drops_per_day"`
+	MaxStackDays         int     `json:"max_stack_days"`
+	NextDropAt           *string `json:"next_drop_at"`
+	SecondsUntilNextDrop int     `json:"seconds_until_next_drop"`
+	ServerTime           string  `json:"server_time"`
+}
+
+type ClaimedDropItem struct {
+	ItemID         int64  `json:"item_id"`
+	ItemName       string `json:"item_name"`
+	Category       string `json:"category"`
+	Rarity         string `json:"rarity"`
+	BasePrice      int64  `json:"base_price"`
+	IconIdentifier string `json:"icon_identifier"`
+	Quantity       int    `json:"quantity"`
+}
+
+type ClaimDropsResponse struct {
+	ClaimedItems []ClaimedDropItem `json:"claimed_items"`
+	Drops        DropStatus        `json:"drops"`
+}
+
+type DropClaimedEvent struct {
+	Event          string `json:"event"` // "DROP_CLAIMED"
+	UserID         int64  `json:"user_id"`
+	Username       string `json:"username"`
+	IsBot          bool   `json:"is_bot"`
+	DropCount      int    `json:"drop_count"`
+	ItemsSummary   string `json:"items_summary"`
+	DropsAvailable int    `json:"drops_available"`
+	Timestamp      string `json:"timestamp"`
+}

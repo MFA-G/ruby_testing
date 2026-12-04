@@ -3,7 +3,7 @@ class Listing < ApplicationRecord
   belongs_to :item
   has_many :transactions, dependent: :restrict_with_error
 
-  enum :status, { active: 0, sold: 1, expired: 2 }
+  enum :status, { active: 0, sold: 1, expired: 2, cancelled: 3 }
 
   validates :price_per_unit, numericality: { only_integer: true, greater_than: 0 }
   validates :quantity, numericality: { only_integer: true, greater_than_or_equal_to: 0 }

@@ -163,4 +163,127 @@ class MarketServicesTest < ActiveSupport::TestCase
 
     assert listing.reload.active?
   end
+
+  test "EditListingService adjusts price, quantity, stash, and market fee delta" do
+    listing = Market::CreateListingService.call(
+      seller: @seller,
+      item_id: @item.id,
+      price_per_unit: 100_000,
+      quantity: 2
+    )
+    initial_fee = listing.fee_paid # 10,000
+    assert_equal 10_000, initial_fee
+    assert_equal 490_000, @seller.reload.roubles
+    assert_equal 3, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+
+    # Increase price and quantity -> charges extra fee and deducts extra stock
+    up_result = Market::EditListingService.call(
+      listing_id: listing.id,
+      seller: @seller,
+      price_per_unit: 200_000,
+      quantity: 3
+    )
+    expected_new_fee = Market::FeeCalculator.calculate(
+      base_price: @item.base_price,
+      price_per_unit: 200_000,
+      quantity: 3,
+      trader_reputation: @seller.trader_reputation
+    )
+    assert_equal expected_new_fee - initial_fee, up_result.fee_delta
+    assert_operator up_result.fee_delta, :>, 0
+    assert_equal 500_000 - expected_new_fee, @seller.reload.roubles
+    assert_equal 2, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+    assert_equal 200_000, listing.reload.price_per_unit
+    assert_equal 3, listing.quantity
+    assert_equal expected_new_fee, listing.fee_paid
+
+    # Decrease price and quantity -> refunds fee delta and returns stock to stash
+    down_result = Market::EditListingService.call(
+      listing_id: listing.id,
+      seller: @seller,
+      price_per_unit: 100_000,
+      quantity: 1
+    )
+    assert_equal 5_000 - expected_new_fee, down_result.fee_delta
+    assert_operator down_result.fee_delta, :<, 0
+    assert_equal 500_000 - 5_000, @seller.reload.roubles
+    assert_equal 4, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+    assert_equal 100_000, listing.reload.price_per_unit
+    assert_equal 1, listing.quantity
+    assert_equal 5_000, listing.fee_paid
+  end
+
+  test "EditListingService rejects non-owner, insufficient funds, and insufficient stock" do
+    listing = Market::CreateListingService.call(
+      seller: @seller,
+      item_id: @item.id,
+      price_per_unit: 100_000,
+      quantity: 2
+    )
+
+    assert_raises(Market::Errors::ForbiddenError) do
+      Market::EditListingService.call(listing_id: listing.id, seller: @buyer, price_per_unit: 90_000)
+    end
+
+    assert_raises(Market::Errors::InsufficientStockError) do
+      Market::EditListingService.call(listing_id: listing.id, seller: @seller, quantity: 99)
+    end
+
+    @seller.update!(roubles: 0)
+    assert_raises(Market::Errors::InsufficientFundsError) do
+      Market::EditListingService.call(listing_id: listing.id, seller: @seller, price_per_unit: 500_000)
+    end
+  end
+
+  test "CancelListingService returns stock and refunds fee minus flat percentage penalty" do
+    listing = Market::CreateListingService.call(
+      seller: @seller,
+      item_id: @item.id,
+      price_per_unit: 100_000,
+      quantity: 2
+    )
+    assert_equal 10_000, listing.fee_paid
+    assert_equal 490_000, @seller.reload.roubles
+    assert_equal 3, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+
+    result = Market::CancelListingService.call(listing_id: listing.id, seller: @seller)
+
+    expected_penalty = (10_000 * Market::CancelListingService::CANCELLATION_FEE_RATE).round
+    expected_refund = 10_000 - expected_penalty
+
+    assert listing.reload.cancelled?
+    assert_equal 0, listing.quantity
+    assert_equal 2, result.cancelled_quantity
+    assert_equal expected_penalty, result.cancellation_fee
+    assert_equal expected_refund, result.fee_refund
+    assert_equal 490_000 + expected_refund, @seller.reload.roubles
+    assert_equal 5, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+
+    assert_raises(Market::Errors::ListingUnavailableError) do
+      Market::CancelListingService.call(listing_id: listing.id, seller: @seller)
+    end
+  end
+
+  test "CancelListingService accounts for partial sales before cancelling" do
+    listing = Market::CreateListingService.call(
+      seller: @seller,
+      item_id: @item.id,
+      price_per_unit: 100_000,
+      quantity: 2
+    )
+    # 1 of 2 sold -> 5,000 fee recorded on tx, 5,000 remaining fee
+    tx = Market::PurchaseListingService.call(listing_id: listing.id, buyer: @buyer, quantity: 1)
+    assert_equal 5_000, tx.fee_paid
+    roubles_before_cancel = @seller.reload.roubles
+
+    result = Market::CancelListingService.call(listing_id: listing.id, seller: @seller)
+    expected_penalty = (5_000 * Market::CancelListingService::CANCELLATION_FEE_RATE).round
+    expected_refund = 5_000 - expected_penalty
+
+    assert_equal 1, result.cancelled_quantity
+    assert_equal expected_penalty, result.cancellation_fee
+    assert_equal expected_refund, result.fee_refund
+    assert_equal roubles_before_cancel + expected_refund, @seller.reload.roubles
+    assert_equal 4, StashItem.find_by!(user: @seller, item: @item, found_in_raid: true).quantity
+  end
 end

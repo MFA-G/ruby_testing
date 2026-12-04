@@ -112,6 +112,19 @@ func (c *Client) RestockBots(ctx context.Context) error {
 	return c.doJSON(ctx, http.MethodPost, "/api/bots/restock", "", nil, nil)
 }
 
+func (c *Client) ClaimDrops(ctx context.Context, username string, claimAll bool) (*models.ClaimDropsResponse, error) {
+	req := models.ClaimDropsRequest{ClaimAll: claimAll}
+	if !claimAll {
+		req.Count = 1
+	}
+
+	var resp models.ClaimDropsResponse
+	if err := c.doJSON(ctx, http.MethodPost, "/api/drops/claim", username, req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 func (c *Client) doJSON(ctx context.Context, method, path, username string, payload any, out any) error {
 	var bodyReader io.Reader
 	if payload != nil {

@@ -2,8 +2,11 @@ module Market
   # Publishes real-time market events to Redis Pub/Sub channels consumed by
   # the Go Bot Engine (Snipers) and WebSocket Hub.
   class EventPublisher
-    CHANNEL_LISTING_CREATED = "listing_created"
-    CHANNEL_LISTING_SOLD    = "listing_sold"
+    CHANNEL_LISTING_CREATED   = "listing_created"
+    CHANNEL_LISTING_SOLD      = "listing_sold"
+    CHANNEL_LISTING_UPDATED   = "listing_updated"
+    CHANNEL_LISTING_CANCELLED = "listing_cancelled"
+    CHANNEL_DROP_CLAIMED      = "drop_claimed"
 
     def self.publish_listing_created(listing)
       payload = {
@@ -48,6 +51,67 @@ module Market
       }
 
       publish(CHANNEL_LISTING_SOLD, payload)
+    end
+
+    def self.publish_listing_updated(listing, previous_price:, previous_quantity:, fee_delta:)
+      payload = {
+        event: "LISTING_UPDATED",
+        listing_id: listing.id,
+        item_id: listing.item_id,
+        item_name: listing.item.name,
+        category: listing.item.category,
+        base_price: listing.item.base_price,
+        previous_price: previous_price,
+        price_per_unit: listing.price_per_unit,
+        previous_quantity: previous_quantity,
+        quantity: listing.quantity,
+        fee_paid: listing.fee_paid,
+        fee_delta: fee_delta,
+        seller_id: listing.seller_id,
+        seller_username: listing.seller.username,
+        expires_at: listing.expires_at.iso8601,
+        timestamp: Time.current.iso8601
+      }
+
+      publish(CHANNEL_LISTING_UPDATED, payload)
+    end
+
+    def self.publish_listing_cancelled(listing, cancelled_quantity:, cancellation_fee:, fee_refund:)
+      payload = {
+        event: "LISTING_CANCELLED",
+        listing_id: listing.id,
+        item_id: listing.item_id,
+        item_name: listing.item.name,
+        category: listing.item.category,
+        base_price: listing.item.base_price,
+        price_per_unit: listing.price_per_unit,
+        cancelled_quantity: cancelled_quantity,
+        cancellation_fee: cancellation_fee,
+        fee_refund: fee_refund,
+        seller_id: listing.seller_id,
+        seller_username: listing.seller.username,
+        timestamp: Time.current.iso8601
+      }
+
+      publish(CHANNEL_LISTING_CANCELLED, payload)
+    end
+
+    def self.publish_drop_claimed(user, claimed_items)
+      total_qty = claimed_items.sum { |ci| ci[:quantity] }
+      summary = claimed_items.map { |ci| "#{ci[:quantity]}x #{ci[:item_name]}" }.join(", ")
+
+      payload = {
+        event: "DROP_CLAIMED",
+        user_id: user.id,
+        username: user.username,
+        is_bot: user.is_bot,
+        drop_count: total_qty,
+        items_summary: summary,
+        drops_available: user.drops_available,
+        timestamp: Time.current.iso8601
+      }
+
+      publish(CHANNEL_DROP_CLAIMED, payload)
     end
 
     def self.publish(channel, payload)

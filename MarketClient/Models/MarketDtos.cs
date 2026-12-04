@@ -157,6 +157,24 @@ public sealed class CreateListingResponse
     [JsonPropertyName("seller_roubles")] public long SellerRoubles { get; set; }
 }
 
+public sealed class UpdateListingResponse
+{
+    [JsonPropertyName("listing")] public ListingDto Listing { get; set; } = new();
+    [JsonPropertyName("previous_price")] public long PreviousPrice { get; set; }
+    [JsonPropertyName("previous_quantity")] public int PreviousQuantity { get; set; }
+    [JsonPropertyName("fee_delta")] public long FeeDelta { get; set; }
+    [JsonPropertyName("seller_roubles")] public long SellerRoubles { get; set; }
+}
+
+public sealed class CancelListingResponse
+{
+    [JsonPropertyName("listing")] public ListingDto Listing { get; set; } = new();
+    [JsonPropertyName("cancelled_quantity")] public int CancelledQuantity { get; set; }
+    [JsonPropertyName("cancellation_fee")] public long CancellationFee { get; set; }
+    [JsonPropertyName("fee_refund")] public long FeeRefund { get; set; }
+    [JsonPropertyName("seller_roubles")] public long SellerRoubles { get; set; }
+}
+
 public sealed class BuyListingResponse
 {
     [JsonPropertyName("transaction")] public TransactionDto Transaction { get; set; } = new();
@@ -193,6 +211,14 @@ public sealed class MarketEventDto
     [JsonPropertyName("previous_price")] public long PreviousPrice { get; set; }
     [JsonPropertyName("new_price")] public long NewPrice { get; set; }
     [JsonPropertyName("delta_percent")] public double DeltaPercent { get; set; }
+    [JsonPropertyName("fee_delta")] public long FeeDelta { get; set; }
+    [JsonPropertyName("cancelled_quantity")] public int CancelledQuantity { get; set; }
+    [JsonPropertyName("cancellation_fee")] public long CancellationFee { get; set; }
+    [JsonPropertyName("fee_refund")] public long FeeRefund { get; set; }
+    [JsonPropertyName("username")] public string Username { get; set; } = "";
+    [JsonPropertyName("is_bot")] public bool IsBot { get; set; }
+    [JsonPropertyName("drop_count")] public int DropCount { get; set; }
+    [JsonPropertyName("items_summary")] public string ItemsSummary { get; set; } = "";
     [JsonPropertyName("timestamp")] public string Timestamp { get; set; } = "";
 }
 
@@ -209,6 +235,52 @@ public sealed class LoginResponse
 {
     [JsonPropertyName("user")] public UserDto User { get; set; } = new();
     [JsonPropertyName("created")] public bool Created { get; set; }
+}
+
+public sealed class DropStatusDto
+{
+    [JsonPropertyName("drops_available")] public int DropsAvailable { get; set; }
+    [JsonPropertyName("max_drops")] public int MaxDrops { get; set; }
+    [JsonPropertyName("drops_per_day")] public int DropsPerDay { get; set; }
+    [JsonPropertyName("max_stack_days")] public int MaxStackDays { get; set; }
+    [JsonPropertyName("next_drop_at")] public string? NextDropAt { get; set; }
+    [JsonPropertyName("seconds_until_next_drop")] public int SecondsUntilNextDrop { get; set; }
+    [JsonPropertyName("server_time")] public string ServerTime { get; set; } = "";
+}
+
+public sealed class DropsResponse
+{
+    [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+    [JsonPropertyName("drops")] public DropStatusDto Drops { get; set; } = new();
+}
+
+public sealed class ClaimedDropItemDto
+{
+    [JsonPropertyName("item_id")] public long ItemId { get; set; }
+    [JsonPropertyName("item_name")] public string ItemName { get; set; } = "";
+    [JsonPropertyName("category")] public string Category { get; set; } = "";
+    [JsonPropertyName("rarity")] public string Rarity { get; set; } = "common";
+    [JsonPropertyName("base_price")] public long BasePrice { get; set; }
+    [JsonPropertyName("icon_identifier")] public string IconIdentifier { get; set; } = "";
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+
+    public string FormattedBasePrice => $"{BasePrice:N0} ₽";
+    public string QuantityBadge => $"+{Quantity} FIR";
+    public IBrush RarityBrush => Rarity.ToLowerInvariant() switch
+    {
+        "legendary" => UiBrushes.Amber,
+        "epic" => UiBrushes.Purple,
+        "rare" => UiBrushes.Blue,
+        "uncommon" => UiBrushes.Green,
+        _ => UiBrushes.Muted
+    };
+}
+
+public sealed class ClaimDropsResponse
+{
+    [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+    [JsonPropertyName("claimed_items")] public List<ClaimedDropItemDto> ClaimedItems { get; set; } = [];
+    [JsonPropertyName("drops")] public DropStatusDto Drops { get; set; } = new();
 }
 
 public static class Session
