@@ -2,6 +2,7 @@ package bots
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math/rand/v2"
 	"sync"
@@ -20,6 +21,7 @@ type Stats struct {
 	SnipesWon       atomic.Int64
 	SnipesLost      atomic.Int64
 	HoarderBuys     atomic.Int64
+	DropsClaimed    atomic.Int64
 }
 
 type StatsSnapshot struct {
@@ -28,6 +30,7 @@ type StatsSnapshot struct {
 	SnipesWon       int64 `json:"snipes_won"`
 	SnipesLost      int64 `json:"snipes_lost"`
 	HoarderBuys     int64 `json:"hoarder_buys"`
+	DropsClaimed    int64 `json:"drops_claimed"`
 }
 
 func (s *Stats) Snapshot() StatsSnapshot {
@@ -37,6 +40,7 @@ func (s *Stats) Snapshot() StatsSnapshot {
 		SnipesWon:       s.SnipesWon.Load(),
 		SnipesLost:      s.SnipesLost.Load(),
 		HoarderBuys:     s.HoarderBuys.Load(),
+		DropsClaimed:    s.DropsClaimed.Load(),
 	}
 }
 
@@ -96,6 +100,10 @@ func (m *Manager) Start(ctx context.Context, bots []models.Bot, items []models.I
 	// Periodic restocker keeps bot liquidity/stock healthy during extended sessions
 	m.wg.Add(1)
 	go m.runRestocker(ctx)
+
+	// Periodic drop claimer lets bots claim their stacked free drops
+	m.wg.Add(1)
+	go m.runDropClaimer(ctx, bots)
 }
 
 func (m *Manager) runRestocker(ctx context.Context) {
@@ -111,6 +119,60 @@ func (m *Manager) runRestocker(ctx context.Context) {
 			if err := m.rails.RestockBots(ctx); err != nil && ctx.Err() == nil {
 				m.logger.Warn("bot restock failed", "error", err)
 			}
+		}
+	}
+}
+
+func (m *Manager) runDropClaimer(ctx context.Context, bots []models.Bot) {
+	defer m.wg.Done()
+
+	if !sleepCtx(ctx, 3*time.Second) {
+		return
+	}
+
+	m.claimDropsForBots(ctx, bots)
+
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			m.claimDropsForBots(ctx, bots)
+		}
+	}
+}
+
+func (m *Manager) claimDropsForBots(ctx context.Context, bots []models.Bot) {
+	for _, bot := range bots {
+		if ctx.Err() != nil {
+			return
+		}
+
+		resp, err := m.rails.ClaimDrops(ctx, bot.Username, true)
+		if err != nil {
+			var apiErr *railsclient.APIError
+			if errors.As(err, &apiErr) && apiErr.StatusCode == 422 {
+				continue
+			}
+			if ctx.Err() == nil {
+				m.logger.Debug("bot drop claim failed", "bot", bot.Username, "error", err)
+			}
+			continue
+		}
+
+		claimedCount := 0
+		for _, item := range resp.ClaimedItems {
+			claimedCount += item.Quantity
+		}
+		if claimedCount > 0 {
+			m.Stats.DropsClaimed.Add(int64(claimedCount))
+			m.logger.Info("bot claimed free drops",
+				"bot", bot.Username,
+				"claimed", claimedCount,
+			)
 		}
 	}
 }

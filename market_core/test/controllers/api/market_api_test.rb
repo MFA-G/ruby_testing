@@ -141,5 +141,57 @@ module Api
       assert_equal 1, bots_body["count"]
       assert_equal @bot.username, bots_body["bots"].first["username"]
     end
+
+    test "PATCH /api/listings/:id edits listing and adjusts fee, and DELETE /api/listings/:id cancels with flat fee penalty" do
+      post "/api/listings",
+           params: { item_id: @med_item.id, price_per_unit: 30_000, quantity: 2 },
+           headers: { "X-Username" => @player.username },
+           as: :json
+      assert_response :created
+      created = JSON.parse(response.body)
+      listing_id = created.dig("listing", "id")
+
+      # Bot cannot edit player's listing (403)
+      patch "/api/listings/#{listing_id}",
+            params: { price_per_unit: 25_000 },
+            headers: { "X-Username" => @bot.username },
+            as: :json
+      assert_response :forbidden
+      assert_equal "forbidden", JSON.parse(response.body)["error"]
+
+      # Player edits price and quantity
+      patch "/api/listings/#{listing_id}",
+            params: { price_per_unit: 45_000, quantity: 3 },
+            headers: { "X-Username" => @player.username },
+            as: :json
+      assert_response :ok
+      edited = JSON.parse(response.body)
+      assert_equal 45_000, edited.dig("listing", "price_per_unit")
+      assert_equal 3, edited.dig("listing", "quantity")
+      assert_operator edited["fee_delta"], :>, 0
+
+      # Bot cannot cancel player's listing (403)
+      delete "/api/listings/#{listing_id}",
+             headers: { "X-Username" => @bot.username },
+             as: :json
+      assert_response :forbidden
+
+      # Player cancels listing -> flat percentage off fee refunded, items returned
+      delete "/api/listings/#{listing_id}",
+             headers: { "X-Username" => @player.username },
+             as: :json
+      assert_response :ok
+      cancelled = JSON.parse(response.body)
+      assert_equal "cancelled", cancelled.dig("listing", "status")
+      assert_equal 3, cancelled["cancelled_quantity"]
+      assert_operator cancelled["cancellation_fee"], :>=, 0
+      assert_operator cancelled["fee_refund"], :>, 0
+
+      # Cannot buy cancelled listing (409)
+      post "/api/listings/#{listing_id}/buy",
+           headers: { "X-Username" => @bot.username },
+           as: :json
+      assert_response :conflict
+    end
   end
 end

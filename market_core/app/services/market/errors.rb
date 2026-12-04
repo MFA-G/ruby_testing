@@ -8,5 +8,6 @@ module Market
     class InsufficientStockError < BaseError; end
     class ListingUnavailableError < BaseError; end
     class SelfPurchaseError < BaseError; end
+    class ForbiddenError < BaseError; end
   end
 end

@@ -21,6 +21,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _feeDebounceCts;
     private int _refreshScheduled;
     private bool _disposed;
+    private readonly DispatcherTimer _dropsTimer;
+    private DateTime _lastTickUtc = DateTime.UtcNow;
 
     // --- Login State ---
     [ObservableProperty] private bool _isLoggedIn;
@@ -58,6 +60,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     // --- List on Market Modal State ---
     [ObservableProperty] private bool _isListModalOpen;
     [ObservableProperty] private StashItemDto? _selectedStashItem;
+    [ObservableProperty] private ListingDto? _editingListing;
     [ObservableProperty] private string _listPriceText = "";
     [ObservableProperty] private string _listQuantityText = "1";
     [ObservableProperty] private long _previewFee;
@@ -67,6 +70,32 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _canConfirmListing;
     [ObservableProperty] private string _modalErrorText = "";
 
+    public bool IsEditingListing => EditingListing is not null;
+    public string ModalTitle => IsEditingListing ? "EDIT OFFER — FLEA MARKET" : "ADD OFFER — FLEA MARKET";
+    public string ModalConfirmText => IsEditingListing ? "SAVE CHANGES" : "PLACE OFFER";
+    public string ModalItemName => EditingListing?.ItemName ?? SelectedStashItem?.ItemName ?? "";
+    public string ModalItemCategory => EditingListing?.Category ?? SelectedStashItem?.Category ?? "";
+    public string ModalItemBasePrice => EditingListing?.FormattedBasePrice ?? SelectedStashItem?.FormattedBasePrice ?? "";
+    public string ModalMaxQtyText => IsEditingListing ? $"Listed: {EditingListing!.Quantity} (+{GetStashQuantity(EditingListing.ItemId)} in stash)" : $"Owned: {SelectedStashItem?.Quantity ?? 0}";
+    public string FeeLabelText => IsEditingListing ? "Adjusted Market Fee:" : "Tarkov Listing Fee (Rails):";
+
+    partial void OnEditingListingChanged(ListingDto? value) => NotifyModalMetadataChanged();
+    partial void OnSelectedStashItemChanged(StashItemDto? value) => NotifyModalMetadataChanged();
+
+    private void NotifyModalMetadataChanged()
+    {
+        OnPropertyChanged(nameof(IsEditingListing));
+        OnPropertyChanged(nameof(ModalTitle));
+        OnPropertyChanged(nameof(ModalConfirmText));
+        OnPropertyChanged(nameof(ModalItemName));
+        OnPropertyChanged(nameof(ModalItemCategory));
+        OnPropertyChanged(nameof(ModalItemBasePrice));
+        OnPropertyChanged(nameof(ModalMaxQtyText));
+        OnPropertyChanged(nameof(FeeLabelText));
+    }
+
+    private int GetStashQuantity(long itemId) => StashItems.Where(s => s.ItemId == itemId).Sum(s => s.Quantity);
+
     [ObservableProperty] private bool isTickerVisible = true;
 
     public ObservableCollection<string> Categories { get; } = ["All"];
@@ -75,6 +104,46 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<StashItemDto> StashItems { get; } = [];
     public ObservableCollection<ListingDto> MyActiveListings { get; } = [];
     public ObservableCollection<ActivityLogEntry> ActivityLogs { get; } = [];
+    public ObservableCollection<ClaimedDropItemDto> RecentClaimedDrops { get; } = [];
+
+    // --- Free Drops State ---
+    [ObservableProperty] private int _dropsAvailable;
+    [ObservableProperty] private int _maxDrops = 14;
+    [ObservableProperty] private int _dropsPerDay = 2;
+    [ObservableProperty] private int _maxStackDays = 7;
+    [ObservableProperty] private int _secondsUntilNextDrop;
+    [ObservableProperty] private bool _isClaimingDrops;
+    [ObservableProperty] private string _dropsStatusText = "Log in to view and claim free item drops.";
+    [ObservableProperty] private IBrush _dropsStatusBrush = UiBrushes.Muted;
+
+    public bool CanClaimDrop => IsLoggedIn && DropsAvailable > 0 && !IsClaimingDrops;
+    public string DropsTabHeader => DropsAvailable > 0 ? $"DROPS ({DropsAvailable})" : "DROPS";
+    public string DropsCountDisplay => $"{DropsAvailable} / {MaxDrops}";
+    public string DropsScheduleDisplay => $"{DropsPerDay} FREE DROPS / DAY  •  STACKS UP TO {MaxStackDays} DAYS ({MaxDrops} MAX)";
+    public string NextDropCountdownText => DropsAvailable >= MaxDrops
+        ? "STACK FULL (MAX 7 DAYS)"
+        : FormatCountdown(SecondsUntilNextDrop);
+
+    partial void OnDropsAvailableChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanClaimDrop));
+        OnPropertyChanged(nameof(DropsTabHeader));
+        OnPropertyChanged(nameof(DropsCountDisplay));
+        OnPropertyChanged(nameof(NextDropCountdownText));
+    }
+
+    partial void OnMaxDropsChanged(int value)
+    {
+        OnPropertyChanged(nameof(DropsCountDisplay));
+        OnPropertyChanged(nameof(DropsScheduleDisplay));
+        OnPropertyChanged(nameof(NextDropCountdownText));
+    }
+
+    partial void OnDropsPerDayChanged(int value) => OnPropertyChanged(nameof(DropsScheduleDisplay));
+    partial void OnMaxStackDaysChanged(int value) => OnPropertyChanged(nameof(DropsScheduleDisplay));
+    partial void OnSecondsUntilNextDropChanged(int value) => OnPropertyChanged(nameof(NextDropCountdownText));
+    partial void OnIsClaimingDropsChanged(bool value) => OnPropertyChanged(nameof(CanClaimDrop));
+    partial void OnIsLoggedInChanged(bool value) => OnPropertyChanged(nameof(CanClaimDrop));
 
     public string FormattedRoubles => $"{Roubles:N0} ₽";
     public string FormattedDollars => $"${Dollars:N0}";
@@ -118,6 +187,39 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _ws.ConnectionStateChanged += HandleWsStateChanged;
         _ws.EventReceived += HandleWsEvent;
+
+        _dropsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _dropsTimer.Tick += OnDropsTimerTick;
+        _dropsTimer.Start();
+    }
+
+    private void OnDropsTimerTick(object? sender, EventArgs e)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var delta = Math.Abs((nowUtc - _lastTickUtc).TotalSeconds);
+        _lastTickUtc = nowUtc;
+
+        if (!IsLoggedIn)
+            return;
+
+        // If the system clock jumped by more than 10 seconds, re-sync with backend immediately.
+        if (delta > 10)
+        {
+            _ = RefreshDropsAsync();
+            return;
+        }
+
+        if (DropsAvailable >= MaxDrops)
+            return;
+
+        if (SecondsUntilNextDrop > 0)
+        {
+            SecondsUntilNextDrop--;
+            if (SecondsUntilNextDrop == 0)
+            {
+                _ = RefreshDropsAsync();
+            }
+        }
     }
 
     public async Task InitializeAsync()
@@ -157,7 +259,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
                     : $"Logged in as '{Username}'.",
                 UiBrushes.Green);
 
-            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync());
+            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync(), RefreshDropsAsync());
         }
         catch (MarketApiException ex)
         {
@@ -187,6 +289,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         TraderReputation = 0;
         StashItems.Clear();
         MyActiveListings.Clear();
+        RecentClaimedDrops.Clear();
+        DropsAvailable = 0;
+        SecondsUntilNextDrop = 0;
+        DropsStatusText = "Log in to view and claim free item drops.";
+        DropsStatusBrush = UiBrushes.Muted;
         OnPropertyChanged(nameof(ActiveListingsHeader));
         LoginErrorText = "";
     }
@@ -210,8 +317,96 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task RefreshAllAsync()
     {
-        await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync());
-        SetStatus("Market and stash synced.", UiBrushes.Gold);
+        await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), RefreshDropsAsync());
+        SetStatus("Market, stash, and drops synced.", UiBrushes.Gold);
+    }
+
+    [RelayCommand]
+    public async Task RefreshDropsAsync()
+    {
+        if (!IsLoggedIn)
+            return;
+
+        try
+        {
+            var resp = await _api.GetDropsAsync();
+            ApplyDropStatus(resp.Drops);
+            DropsStatusText = DropsAvailable > 0
+                ? $"{DropsAvailable} free item drop(s) ready to claim."
+                : "No drops available right now. Check back when the timer completes.";
+            DropsStatusBrush = DropsAvailable > 0 ? UiBrushes.Green : UiBrushes.Muted;
+        }
+        catch (Exception ex)
+        {
+            DropsStatusText = $"Failed to sync drops: {ex.Message}";
+            DropsStatusBrush = UiBrushes.Red;
+        }
+    }
+
+    [RelayCommand]
+    public Task ClaimOneDropAsync() => ClaimDropsInternalAsync(count: 1, claimAll: false);
+
+    [RelayCommand]
+    public Task ClaimAllDropsAsync() => ClaimDropsInternalAsync(count: null, claimAll: true);
+
+    private async Task ClaimDropsInternalAsync(int? count, bool claimAll)
+    {
+        if (!IsLoggedIn || IsClaimingDrops || DropsAvailable <= 0)
+            return;
+
+        try
+        {
+            IsClaimingDrops = true;
+            var resp = await _api.ClaimDropsAsync(count, claimAll);
+            ApplyDropStatus(resp.Drops);
+
+            var totalClaimed = resp.ClaimedItems.Sum(i => i.Quantity);
+            foreach (var item in resp.ClaimedItems)
+            {
+                RecentClaimedDrops.Insert(0, item);
+            }
+            while (RecentClaimedDrops.Count > 50)
+                RecentClaimedDrops.RemoveAt(RecentClaimedDrops.Count - 1);
+
+            var summary = string.Join(", ", resp.ClaimedItems.Select(i => $"{i.Quantity}x {i.ItemName}"));
+            DropsStatusText = $"Claimed {totalClaimed} drop(s): {summary} (added to Stash as FIR).";
+            DropsStatusBrush = UiBrushes.Green;
+            SetStatus($"Claimed {totalClaimed} free drop(s) -> added to Stash!", UiBrushes.Green);
+
+            await RefreshStashAsync();
+        }
+        catch (MarketApiException ex)
+        {
+            DropsStatusText = ex.Message;
+            DropsStatusBrush = UiBrushes.Red;
+        }
+        catch (Exception ex)
+        {
+            DropsStatusText = $"Drop claim error: {ex.Message}";
+            DropsStatusBrush = UiBrushes.Red;
+        }
+        finally
+        {
+            IsClaimingDrops = false;
+        }
+    }
+
+    private void ApplyDropStatus(DropStatusDto status)
+    {
+        MaxDrops = status.MaxDrops > 0 ? status.MaxDrops : 14;
+        DropsPerDay = status.DropsPerDay > 0 ? status.DropsPerDay : 2;
+        MaxStackDays = status.MaxStackDays > 0 ? status.MaxStackDays : 7;
+        DropsAvailable = status.DropsAvailable;
+        SecondsUntilNextDrop = status.SecondsUntilNextDrop;
+    }
+
+    private static string FormatCountdown(int totalSeconds)
+    {
+        if (totalSeconds <= 0)
+            return "00:00:00";
+
+        var ts = TimeSpan.FromSeconds(totalSeconds);
+        return $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}";
     }
 
     [RelayCommand]
@@ -387,9 +582,28 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (item is null) return;
 
+        EditingListing = null;
         SelectedStashItem = item;
         ListPriceText = item.BasePrice.ToString();
         ListQuantityText = "1";
+        ModalErrorText = "";
+        FeePreviewText = "Calculating...";
+        NetProceedsText = "—";
+        CanConfirmListing = false;
+        IsListModalOpen = true;
+
+        ScheduleFeePreview();
+    }
+
+    [RelayCommand]
+    public void OpenEditModal(ListingDto? listing)
+    {
+        if (listing is null) return;
+
+        SelectedStashItem = null;
+        EditingListing = listing;
+        ListPriceText = listing.PricePerUnit.ToString();
+        ListQuantityText = listing.Quantity.ToString();
         ModalErrorText = "";
         FeePreviewText = "Calculating...";
         NetProceedsText = "—";
@@ -404,14 +618,15 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         IsListModalOpen = false;
         SelectedStashItem = null;
+        EditingListing = null;
         ModalErrorText = "";
     }
 
     [RelayCommand]
     public void ApplyPricePreset(string? preset)
     {
-        if (SelectedStashItem is null) return;
-        var basePrice = SelectedStashItem.BasePrice;
+        var basePrice = EditingListing?.BasePrice ?? SelectedStashItem?.BasePrice ?? 0;
+        if (basePrice <= 0) return;
 
         var multiplier = preset switch
         {
@@ -427,7 +642,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ScheduleFeePreview()
     {
-        if (!IsListModalOpen || SelectedStashItem is null) return;
+        if (!IsListModalOpen || (SelectedStashItem is null && EditingListing is null)) return;
 
         _feeDebounceCts?.Cancel();
         _feeDebounceCts = new CancellationTokenSource();
@@ -442,16 +657,22 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!int.TryParse(ListQuantityText.Trim(), out var qty) || qty <= 0 || qty > SelectedStashItem.Quantity)
+        var maxQty = EditingListing is not null
+            ? EditingListing.Quantity + GetStashQuantity(EditingListing.ItemId)
+            : SelectedStashItem!.Quantity;
+
+        if (!int.TryParse(ListQuantityText.Trim(), out var qty) || qty <= 0 || qty > maxQty)
         {
-            FeePreviewText = $"Quantity must be 1..{SelectedStashItem.Quantity}";
+            FeePreviewText = $"Quantity must be 1..{maxQty}";
             FeePreviewBrush = UiBrushes.Red;
             NetProceedsText = "—";
             CanConfirmListing = false;
             return;
         }
 
-        var itemId = SelectedStashItem.ItemId;
+        var itemId = EditingListing?.ItemId ?? SelectedStashItem!.ItemId;
+        var editingId = EditingListing?.Id;
+        var previousFee = EditingListing?.FeePaid ?? 0;
         ModalErrorText = "";
 
         _ = Task.Run(async () =>
@@ -462,18 +683,35 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
                 var preview = await _api.GetFeePreviewAsync(itemId, price, qty, token);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    if (!IsListModalOpen || SelectedStashItem?.ItemId != itemId) return;
+                    if (!IsListModalOpen) return;
+                    if (editingId.HasValue && EditingListing?.Id != editingId) return;
+                    if (!editingId.HasValue && SelectedStashItem?.ItemId != itemId) return;
 
                     PreviewFee = preview.Fee;
                     var gross = price * qty;
                     var net = gross - preview.Fee;
 
-                    FeePreviewText = preview.CanAfford
-                        ? $"{preview.Fee:N0} ₽"
-                        : $"{preview.Fee:N0} ₽ (INSUFFICIENT ROUBLES)";
-                    FeePreviewBrush = preview.CanAfford ? UiBrushes.Amber : UiBrushes.Red;
-                    NetProceedsText = $"{net:N0} ₽ (gross {gross:N0} ₽)";
-                    CanConfirmListing = preview.CanAfford;
+                    if (editingId.HasValue)
+                    {
+                        var delta = preview.Fee - previousFee;
+                        var canAffordDelta = delta <= 0 || Roubles >= delta;
+                        var deltaStr = delta > 0 ? $"+{delta:N0} ₽ extra" : delta < 0 ? $"{-delta:N0} ₽ refund" : "no change";
+                        FeePreviewText = canAffordDelta
+                            ? $"{preview.Fee:N0} ₽ ({deltaStr})"
+                            : $"{preview.Fee:N0} ₽ ({deltaStr} - INSUFFICIENT ROUBLES)";
+                        FeePreviewBrush = canAffordDelta ? (delta < 0 ? UiBrushes.Green : UiBrushes.Amber) : UiBrushes.Red;
+                        NetProceedsText = $"{net:N0} ₽ (gross {gross:N0} ₽)";
+                        CanConfirmListing = canAffordDelta;
+                    }
+                    else
+                    {
+                        FeePreviewText = preview.CanAfford
+                            ? $"{preview.Fee:N0} ₽"
+                            : $"{preview.Fee:N0} ₽ (INSUFFICIENT ROUBLES)";
+                        FeePreviewBrush = preview.CanAfford ? UiBrushes.Amber : UiBrushes.Red;
+                        NetProceedsText = $"{net:N0} ₽ (gross {gross:N0} ₽)";
+                        CanConfirmListing = preview.CanAfford;
+                    }
                 });
             }
             catch (OperationCanceledException) { }
@@ -492,7 +730,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task ConfirmCreateListingAsync()
     {
-        if (SelectedStashItem is null) return;
+        if (SelectedStashItem is null && EditingListing is null) return;
 
         if (!long.TryParse(ListPriceText.Replace(",", "").Trim(), out var price) || price <= 0 ||
             !int.TryParse(ListQuantityText.Trim(), out var qty) || qty <= 0)
@@ -504,14 +742,33 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             CanConfirmListing = false;
-            var item = SelectedStashItem;
-            var resp = await _api.CreateListingAsync(item.ItemId, price, qty, item.FoundInRaid);
-            Roubles = resp.SellerRoubles;
-            CloseListModal();
+            if (EditingListing is not null)
+            {
+                var listing = EditingListing;
+                var resp = await _api.UpdateListingAsync(listing.Id, price, qty);
+                Roubles = resp.SellerRoubles;
+                CloseListModal();
 
-            SetStatus(
-                $"LISTED {qty}x {item.ItemName} @ {price:N0} ₽ (fee paid: {resp.Listing.FeePaid:N0} ₽)",
-                UiBrushes.Gold);
+                var feeMsg = resp.FeeDelta > 0
+                    ? $"fee +{resp.FeeDelta:N0} ₽"
+                    : resp.FeeDelta < 0
+                        ? $"fee refunded {-resp.FeeDelta:N0} ₽"
+                        : "fee unchanged";
+                SetStatus(
+                    $"UPDATED {qty}x {listing.ItemName} @ {price:N0} ₽ ({feeMsg})",
+                    UiBrushes.Gold);
+            }
+            else
+            {
+                var item = SelectedStashItem!;
+                var resp = await _api.CreateListingAsync(item.ItemId, price, qty, item.FoundInRaid);
+                Roubles = resp.SellerRoubles;
+                CloseListModal();
+
+                SetStatus(
+                    $"LISTED {qty}x {item.ItemName} @ {price:N0} ₽ (fee paid: {resp.Listing.FeePaid:N0} ₽)",
+                    UiBrushes.Gold);
+            }
 
             await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync());
         }
@@ -522,8 +779,33 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            ModalErrorText = $"Error creating listing: {ex.Message}";
+            ModalErrorText = $"Error saving offer: {ex.Message}";
             CanConfirmListing = true;
+        }
+    }
+
+    [RelayCommand]
+    public async Task CancelListingAsync(ListingDto? listing)
+    {
+        if (listing is null) return;
+
+        try
+        {
+            var resp = await _api.CancelListingAsync(listing.Id);
+            Roubles = resp.SellerRoubles;
+            SetStatus(
+                $"CANCELLED {resp.CancelledQuantity}x {listing.ItemName} — returned to stash (fee refund: {resp.FeeRefund:N0} ₽, penalty: {resp.CancellationFee:N0} ₽)",
+                UiBrushes.Amber);
+
+            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync());
+        }
+        catch (MarketApiException ex)
+        {
+            SetStatus($"Cancel rejected: {ex.Message}", UiBrushes.Red);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Network error cancelling offer: {ex.Message}", UiBrushes.Red);
         }
     }
 
@@ -573,7 +855,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             // Throttled live refresh of the active listings grid
-            if (AutoRefreshEnabled && (ev.Event is "NEW_LISTING" or "ITEM_SOLD"))
+            if (AutoRefreshEnabled && (ev.Event is "NEW_LISTING" or "ITEM_SOLD" or "LISTING_UPDATED" or "LISTING_CANCELLED"))
             {
                 ScheduleThrottledMarketRefresh();
             }
@@ -637,6 +919,30 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
                 Message = $"{ev.ItemName} floor: {ev.PreviousPrice:N0} ₽ → {ev.NewPrice:N0} ₽ ({(ev.DeltaPercent >= 0 ? "+" : "")}{ev.DeltaPercent:F1}%)",
                 MessageBrush = ev.DeltaPercent < 0 ? UiBrushes.Teal : UiBrushes.Red
             },
+            "LISTING_UPDATED" => new ActivityLogEntry
+            {
+                Time = time,
+                Tag = "EDIT",
+                TagBrush = UiBrushes.Gold,
+                Message = $"{ev.SellerUsername} updated {ev.Quantity}x {ev.ItemName} ({ev.PreviousPrice:N0} ₽ → {ev.PricePerUnit:N0} ₽)",
+                MessageBrush = UiBrushes.Bone
+            },
+            "LISTING_CANCELLED" => new ActivityLogEntry
+            {
+                Time = time,
+                Tag = "CANCEL",
+                TagBrush = UiBrushes.Muted,
+                Message = $"{ev.SellerUsername} cancelled {ev.CancelledQuantity}x {ev.ItemName} @ {ev.PricePerUnit:N0} ₽",
+                MessageBrush = UiBrushes.Muted
+            },
+            "DROP_CLAIMED" => new ActivityLogEntry
+            {
+                Time = time,
+                Tag = ev.IsBot ? "BOT DROP" : "DROP!",
+                TagBrush = ev.IsBot ? UiBrushes.Blue : UiBrushes.Green,
+                Message = $"{ev.Username} claimed {ev.DropCount}x free drop(s): {ev.ItemsSummary}",
+                MessageBrush = ev.IsBot ? UiBrushes.Bone : UiBrushes.Green
+            },
             _ => new ActivityLogEntry
             {
                 Time = time,
@@ -681,6 +987,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _dropsTimer.Stop();
         _searchDebounceCts?.Cancel();
         _feeDebounceCts?.Cancel();
         _ws.Dispose();

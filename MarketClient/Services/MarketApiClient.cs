@@ -116,6 +116,20 @@ public sealed class MarketApiClient : IDisposable
         return await SendAsync<StashResponse>(HttpMethod.Get, "api/stash", null, ct);
     }
 
+    public async Task<DropsResponse> GetDropsAsync(CancellationToken ct = default)
+    {
+        return await SendAsync<DropsResponse>(HttpMethod.Get, "api/drops", null, ct);
+    }
+
+    public async Task<ClaimDropsResponse> ClaimDropsAsync(
+        int? count = null,
+        bool claimAll = false,
+        CancellationToken ct = default)
+    {
+        var payload = new { count, claim_all = claimAll };
+        return await SendAsync<ClaimDropsResponse>(HttpMethod.Post, "api/drops/claim", payload, ct);
+    }
+
     public async Task<FeePreviewResponse> GetFeePreviewAsync(
         long itemId,
         long pricePerUnit,
@@ -135,6 +149,23 @@ public sealed class MarketApiClient : IDisposable
     {
         var payload = new { item_id = itemId, price_per_unit = pricePerUnit, quantity, found_in_raid = foundInRaid };
         return await SendAsync<CreateListingResponse>(HttpMethod.Post, "api/listings", payload, ct);
+    }
+
+    public async Task<UpdateListingResponse> UpdateListingAsync(
+        long listingId,
+        long? pricePerUnit,
+        int? quantity,
+        CancellationToken ct = default)
+    {
+        var payload = new { price_per_unit = pricePerUnit, quantity };
+        return await SendAsync<UpdateListingResponse>(HttpMethod.Patch, $"api/listings/{listingId}", payload, ct);
+    }
+
+    public async Task<CancelListingResponse> CancelListingAsync(
+        long listingId,
+        CancellationToken ct = default)
+    {
+        return await SendAsync<CancelListingResponse>(HttpMethod.Delete, $"api/listings/{listingId}", null, ct);
     }
 
     public async Task<BuyListingResponse> BuyListingAsync(

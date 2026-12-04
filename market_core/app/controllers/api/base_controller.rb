@@ -37,6 +37,10 @@ module Api
       render json: { error: "self_purchase", message: e.message }, status: :unprocessable_content
     end
 
+    rescue_from Market::Errors::ForbiddenError do |e|
+      render json: { error: "forbidden", message: e.message }, status: :forbidden
+    end
+
     rescue_from Market::Errors::ValidationError do |e|
       render json: { error: "validation_error", message: e.message }, status: :unprocessable_content
     end

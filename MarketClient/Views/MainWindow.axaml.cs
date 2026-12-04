@@ -34,4 +34,22 @@ public partial class MainWindow : Window
             vm.OpenListModalCommand.Execute(stashItem);
         }
     }
+
+    private void OnEditListingClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            sender is Button { DataContext: ListingDto listing })
+        {
+            vm.OpenEditModalCommand.Execute(listing);
+        }
+    }
+
+    private async void OnCancelListingClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm &&
+            sender is Button { DataContext: ListingDto listing })
+        {
+            await vm.CancelListingCommand.ExecuteAsync(listing);
+        }
+    }
 }

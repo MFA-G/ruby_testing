@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_012854) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -88,8 +88,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_012854) do
     t.string "bot_personality"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "drops_available", default: 2, null: false
+    t.datetime "last_drop_granted_at"
     t.index ["username"], name: "index_users_on_username", unique: true
     t.check_constraint "dollars >= 0", name: "users_dollars_non_negative"
+    t.check_constraint "drops_available >= 0 AND drops_available <= 14", name: "users_drops_available_range"
     t.check_constraint "euros >= 0", name: "users_euros_non_negative"
     t.check_constraint "roubles >= 0", name: "users_roubles_non_negative"
   end

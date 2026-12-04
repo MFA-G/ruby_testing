@@ -5,7 +5,7 @@ Rails.application.routes.draw do
   namespace :api do
     resource :session, only: %i[create]
 
-    resources :listings, only: %i[index create] do
+    resources :listings, only: %i[index create update destroy] do
       collection do
         get :fee_preview
       end
@@ -15,6 +15,9 @@ Rails.application.routes.draw do
     end
 
     resource :stash, only: %i[show], controller: :stash
+    resource :drops, only: %i[show] do
+      post :claim
+    end
     resources :items, only: %i[index]
     resources :bots, only: %i[index] do
       collection do

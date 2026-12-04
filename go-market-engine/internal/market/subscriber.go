@@ -16,8 +16,11 @@ import (
 )
 
 const (
-	ChannelListingCreated = "listing_created"
-	ChannelListingSold    = "listing_sold"
+	ChannelListingCreated   = "listing_created"
+	ChannelListingSold      = "listing_sold"
+	ChannelListingUpdated   = "listing_updated"
+	ChannelListingCancelled = "listing_cancelled"
+	ChannelDropClaimed      = "drop_claimed"
 )
 
 // Subscriber bridges Redis Pub/Sub (from Rails) to:
@@ -70,14 +73,20 @@ func (s *Subscriber) SeedInitialLowestPrices(listings []models.Listing) {
 
 // Run subscribes to Redis Pub/Sub and processes events until ctx is canceled.
 func (s *Subscriber) Run(ctx context.Context) error {
-	pubsub := s.rdb.Subscribe(ctx, ChannelListingCreated, ChannelListingSold)
+	pubsub := s.rdb.Subscribe(ctx, ChannelListingCreated, ChannelListingSold, ChannelListingUpdated, ChannelListingCancelled, ChannelDropClaimed)
 	defer pubsub.Close()
 
 	// Wait for Redis subscription confirmation
 	if _, err := pubsub.Receive(ctx); err != nil {
 		return err
 	}
-	s.logger.Info("subscribed to redis pub/sub channels", "channels", []string{ChannelListingCreated, ChannelListingSold})
+	s.logger.Info("subscribed to redis pub/sub channels", "channels", []string{
+		ChannelListingCreated,
+		ChannelListingSold,
+		ChannelListingUpdated,
+		ChannelListingCancelled,
+		ChannelDropClaimed,
+	})
 
 	msgCh := pubsub.Channel()
 	for {
@@ -126,8 +135,48 @@ func (s *Subscriber) handleMessage(ctx context.Context, msg *redis.Message) {
 
 		// 2. If the floor listing sold out, refresh the next lowest active price asynchronously
 		if ev.ListingStatus == "sold" {
-			go s.refreshFloorAfterSale(ctx, ev)
+			go s.refreshFloorAfterRemoval(ctx, ev.ItemID, ev.ItemName, ev.Category, ev.BasePrice, ev.PricePerUnit)
 		}
+
+	case ChannelListingUpdated:
+		var ev models.ListingUpdatedEvent
+		if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+			s.logger.Error("invalid listing_updated payload", "error", err)
+			return
+		}
+
+		s.wsHub.BroadcastJSON(ev)
+
+		if ev.PricePerUnit < ev.PreviousPrice {
+			s.maybeEmitLowerFloor(models.ListingCreatedEvent{
+				ItemID:       ev.ItemID,
+				ItemName:     ev.ItemName,
+				Category:     ev.Category,
+				BasePrice:    ev.BasePrice,
+				PricePerUnit: ev.PricePerUnit,
+			})
+		} else if ev.PricePerUnit > ev.PreviousPrice {
+			go s.refreshFloorAfterRemoval(ctx, ev.ItemID, ev.ItemName, ev.Category, ev.BasePrice, ev.PreviousPrice)
+		}
+
+	case ChannelListingCancelled:
+		var ev models.ListingCancelledEvent
+		if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+			s.logger.Error("invalid listing_cancelled payload", "error", err)
+			return
+		}
+
+		s.wsHub.BroadcastJSON(ev)
+		go s.refreshFloorAfterRemoval(ctx, ev.ItemID, ev.ItemName, ev.Category, ev.BasePrice, ev.PricePerUnit)
+
+	case ChannelDropClaimed:
+		var ev models.DropClaimedEvent
+		if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+			s.logger.Error("invalid drop_claimed payload", "error", err)
+			return
+		}
+
+		s.wsHub.BroadcastJSON(ev)
 	}
 }
 
@@ -164,20 +213,20 @@ func (s *Subscriber) maybeEmitLowerFloor(ev models.ListingCreatedEvent) {
 	s.broadcastPriceUpdate(ev.ItemID, ev.ItemName, ev.Category, ev.BasePrice, prev, ev.PricePerUnit)
 }
 
-func (s *Subscriber) refreshFloorAfterSale(parentCtx context.Context, ev models.ListingSoldEvent) {
+func (s *Subscriber) refreshFloorAfterRemoval(parentCtx context.Context, itemID int64, itemName, category string, basePrice, removedPrice int64) {
 	s.mu.RLock()
-	prev, exists := s.lowestPrices[ev.ItemID]
+	prev, exists := s.lowestPrices[itemID]
 	s.mu.RUnlock()
 
-	// Only re-query Rails if the sold listing was at or below the current tracked floor
-	if exists && ev.PricePerUnit > prev {
+	// Only re-query Rails if the removed/raised listing was at or below the current tracked floor
+	if exists && removedPrice > prev {
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(parentCtx, 3*time.Second)
 	defer cancel()
 
-	listings, err := s.rails.GetListings(ctx, ev.ItemID, 1)
+	listings, err := s.rails.GetListings(ctx, itemID, 1)
 	if err != nil || len(listings) == 0 {
 		return
 	}
@@ -185,16 +234,16 @@ func (s *Subscriber) refreshFloorAfterSale(parentCtx context.Context, ev models.
 	newFloor := listings[0].PricePerUnit
 
 	s.mu.Lock()
-	oldFloor := s.lowestPrices[ev.ItemID]
+	oldFloor := s.lowestPrices[itemID]
 	if oldFloor == newFloor {
 		s.mu.Unlock()
 		return
 	}
-	s.lowestPrices[ev.ItemID] = newFloor
+	s.lowestPrices[itemID] = newFloor
 	s.mu.Unlock()
 
 	if oldFloor > 0 {
-		s.broadcastPriceUpdate(ev.ItemID, ev.ItemName, ev.Category, ev.BasePrice, oldFloor, newFloor)
+		s.broadcastPriceUpdate(itemID, itemName, category, basePrice, oldFloor, newFloor)
 	}
 }
 

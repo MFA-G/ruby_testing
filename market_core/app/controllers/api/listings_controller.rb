@@ -70,6 +70,42 @@ module Api
       }, status: :created
     end
 
+    # PATCH/PUT /api/listings/:id
+    def update
+      payload = edit_listing_params
+
+      result = Market::EditListingService.call(
+        listing_id: params[:id],
+        seller: current_user,
+        price_per_unit: payload[:price_per_unit],
+        quantity: payload[:quantity]
+      )
+
+      render json: {
+        listing: serialize_listing(result.listing.reload),
+        previous_price: result.previous_price,
+        previous_quantity: result.previous_quantity,
+        fee_delta: result.fee_delta,
+        seller_roubles: current_user.reload.roubles
+      }, status: :ok
+    end
+
+    # DELETE /api/listings/:id
+    def destroy
+      result = Market::CancelListingService.call(
+        listing_id: params[:id],
+        seller: current_user
+      )
+
+      render json: {
+        listing: serialize_listing(result.listing.reload),
+        cancelled_quantity: result.cancelled_quantity,
+        cancellation_fee: result.cancellation_fee,
+        fee_refund: result.fee_refund,
+        seller_roubles: current_user.reload.roubles
+      }, status: :ok
+    end
+
     # POST /api/listings/:id/buy
     def buy
       tx = Market::PurchaseListingService.call(
@@ -90,6 +126,11 @@ module Api
     def listing_params
       source = params[:listing].present? ? params.require(:listing) : params
       source.permit(:item_id, :price_per_unit, :quantity, :found_in_raid)
+    end
+
+    def edit_listing_params
+      source = params[:listing].present? ? params.require(:listing) : params
+      source.permit(:price_per_unit, :quantity)
     end
   end
 end

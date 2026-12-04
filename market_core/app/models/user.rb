@@ -11,6 +11,7 @@ class User < ApplicationRecord
   validates :roubles, :dollars, :euros, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :trader_reputation, numericality: true
   validates :bot_personality, inclusion: { in: BOT_PERSONALITIES }, allow_nil: true
+  validates :drops_available, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 14 }
 
   scope :bots, -> { where(is_bot: true) }
   scope :humans, -> { where(is_bot: false) }
