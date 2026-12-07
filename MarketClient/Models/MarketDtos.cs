@@ -237,6 +237,17 @@ public sealed class LoginResponse
     [JsonPropertyName("created")] public bool Created { get; set; }
 }
 
+public sealed class UpdateAccountResponse
+{
+    [JsonPropertyName("user")] public UserDto User { get; set; } = new();
+}
+
+public sealed class DeleteAccountResponse
+{
+    [JsonPropertyName("deleted")] public bool Deleted { get; set; }
+    [JsonPropertyName("username")] public string Username { get; set; } = "";
+}
+
 public sealed class DropStatusDto
 {
     [JsonPropertyName("drops_available")] public int DropsAvailable { get; set; }

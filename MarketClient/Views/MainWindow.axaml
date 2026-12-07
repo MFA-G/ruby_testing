@@ -408,8 +408,107 @@
           </Border>
         </Grid>
       </TabItem>
+      <!-- TAB 5: SETTINGS -->
       <TabItem Header="SETTINGS">
-        
+        <ScrollViewer Margin="0,10,0,0">
+          <StackPanel MaxWidth="620" HorizontalAlignment="Left" Spacing="16">
+
+            <!-- Change Username Card -->
+            <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="20">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="TRADER PROFILE // CHANGE USERNAME"
+                             Foreground="#C2A878"
+                             FontWeight="Bold"
+                             FontSize="13"
+                             LetterSpacing="1" />
+                  <TextBlock Text="{Binding Username, StringFormat='Current trader handle: {0}'}"
+                             Foreground="#9CA3AF"
+                             FontSize="12" />
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                  <TextBlock Text="NEW USERNAME" Foreground="#9CA3AF" FontSize="11" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding SettingsNewUsername}"
+                             PlaceholderText="Enter new trader username"
+                             Background="#181C21"
+                             BorderBrush="#36404C"
+                             Foreground="#F3EFE8"
+                             FontSize="14"
+                             Padding="10,8" />
+                    <Button Grid.Column="1"
+                            Content="SAVE USERNAME"
+                            Command="{Binding ChangeUsernameCommand}"
+                            IsEnabled="{Binding CanUpdateUsername}"
+                            Background="#2B2314"
+                            Foreground="#F59E0B"
+                            BorderBrush="#9E7628"
+                            FontWeight="Bold"
+                            Padding="16,8" />
+                  </Grid>
+                </StackPanel>
+
+                <TextBlock Text="{Binding SettingsUsernameFeedback}"
+                           IsVisible="{Binding SettingsUsernameFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{Binding SettingsUsernameFeedbackBrush}"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <!-- Delete Account Card -->
+            <Border Background="#181214" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="4" Padding="20">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="DANGER ZONE // DELETE ACCOUNT"
+                             Foreground="#F87171"
+                             FontWeight="Bold"
+                             FontSize="13"
+                             LetterSpacing="1" />
+                  <TextBlock Text="Permanently deletes your trader account, stash inventory, active listings, and trade history. This action cannot be undone."
+                             Foreground="#9CA3AF"
+                             FontSize="12"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                  <TextBlock Text="CONFIRM CURRENT USERNAME TO DELETE"
+                             Foreground="#9CA3AF"
+                             FontSize="11"
+                             FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding DeleteConfirmUsernameInput}"
+                             PlaceholderText="Type your current username to confirm"
+                             Background="#111417"
+                             BorderBrush="#7F1D1D"
+                             Foreground="#F3EFE8"
+                             FontSize="14"
+                             Padding="10,8" />
+                    <Button Grid.Column="1"
+                            Content="DELETE ACCOUNT"
+                            Command="{Binding DeleteAccountCommand}"
+                            IsEnabled="{Binding CanDeleteAccount}"
+                            Background="#2A1616"
+                            Foreground="#F87171"
+                            BorderBrush="#991B1B"
+                            FontWeight="Bold"
+                            Padding="16,8" />
+                  </Grid>
+                </StackPanel>
+
+                <TextBlock Text="{Binding SettingsDeleteFeedback}"
+                           IsVisible="{Binding SettingsDeleteFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{Binding SettingsDeleteFeedbackBrush}"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+          </StackPanel>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
 
