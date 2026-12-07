@@ -78,6 +78,30 @@ public sealed class MarketApiClient : IDisposable
         return resp;
     }
 
+    public async Task<UpdateAccountResponse> UpdateUsernameAsync(string newUsername, CancellationToken ct = default)
+    {
+        var resp = await SendAsync<UpdateAccountResponse>(
+            HttpMethod.Patch,
+            "api/account",
+            new { username = newUsername.Trim() },
+            ct);
+
+        SetUsername(resp.User.Username);
+        return resp;
+    }
+
+    public async Task<DeleteAccountResponse> DeleteAccountAsync(CancellationToken ct = default)
+    {
+        var resp = await SendAsync<DeleteAccountResponse>(
+            HttpMethod.Delete,
+            "api/account",
+            null,
+            ct);
+
+        ClearUsername();
+        return resp;
+    }
+
     public async Task<ItemsResponse> GetItemsAsync(CancellationToken ct = default)
     {
         return await SendAsync<ItemsResponse>(HttpMethod.Get, "api/items", null, ct);

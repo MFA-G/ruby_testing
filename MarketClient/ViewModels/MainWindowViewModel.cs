@@ -143,7 +143,43 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnMaxStackDaysChanged(int value) => OnPropertyChanged(nameof(DropsScheduleDisplay));
     partial void OnSecondsUntilNextDropChanged(int value) => OnPropertyChanged(nameof(NextDropCountdownText));
     partial void OnIsClaimingDropsChanged(bool value) => OnPropertyChanged(nameof(CanClaimDrop));
-    partial void OnIsLoggedInChanged(bool value) => OnPropertyChanged(nameof(CanClaimDrop));
+    partial void OnIsLoggedInChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanClaimDrop));
+        OnPropertyChanged(nameof(CanUpdateUsername));
+        OnPropertyChanged(nameof(CanDeleteAccount));
+    }
+
+    // --- Settings State ---
+    [ObservableProperty] private string _settingsNewUsername = "";
+    [ObservableProperty] private string _settingsUsernameFeedback = "";
+    [ObservableProperty] private IBrush _settingsUsernameFeedbackBrush = UiBrushes.Muted;
+    [ObservableProperty] private bool _isUpdatingUsername;
+
+    [ObservableProperty] private string _deleteConfirmUsernameInput = "";
+    [ObservableProperty] private string _settingsDeleteFeedback = "";
+    [ObservableProperty] private IBrush _settingsDeleteFeedbackBrush = UiBrushes.Muted;
+    [ObservableProperty] private bool _isDeletingAccount;
+
+    public bool CanUpdateUsername => IsLoggedIn && !IsUpdatingUsername && !IsDeletingAccount;
+    public bool CanDeleteAccount => IsLoggedIn && !IsDeletingAccount && !IsUpdatingUsername
+        && !string.IsNullOrWhiteSpace(Username)
+        && string.Equals(DeleteConfirmUsernameInput.Trim(), Username, StringComparison.Ordinal);
+
+    partial void OnIsUpdatingUsernameChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUpdateUsername));
+        OnPropertyChanged(nameof(CanDeleteAccount));
+    }
+
+    partial void OnIsDeletingAccountChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUpdateUsername));
+        OnPropertyChanged(nameof(CanDeleteAccount));
+    }
+
+    partial void OnDeleteConfirmUsernameInputChanged(string value) => OnPropertyChanged(nameof(CanDeleteAccount));
+    partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(CanDeleteAccount));
 
     public string FormattedRoubles => $"{Roubles:N0} ₽";
     public string FormattedDollars => $"${Dollars:N0}";
@@ -247,6 +283,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             var resp = await _api.LoginAsync(desired);
             Session.CurrentUser = resp.User;
             Username = resp.User.Username;
+            SettingsNewUsername = resp.User.Username;
+            SettingsUsernameFeedback = "";
+            DeleteConfirmUsernameInput = "";
+            SettingsDeleteFeedback = "";
             Roubles = resp.User.Roubles;
             Dollars = resp.User.Dollars;
             Euros = resp.User.Euros;
@@ -296,6 +336,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         DropsStatusBrush = UiBrushes.Muted;
         OnPropertyChanged(nameof(ActiveListingsHeader));
         LoginErrorText = "";
+        SettingsNewUsername = "";
+        SettingsUsernameFeedback = "";
+        DeleteConfirmUsernameInput = "";
+        SettingsDeleteFeedback = "";
     }
 
     private async Task LoadCatalogAsync()
@@ -970,6 +1014,102 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     //     while (ActivityLogs.Count > 250)
     //         ActivityLogs.RemoveAt(0);
     // }
+
+    [RelayCommand]
+    public async Task ChangeUsernameAsync()
+    {
+        if (!IsLoggedIn)
+            return;
+
+        var desired = SettingsNewUsername.Trim();
+        if (string.IsNullOrWhiteSpace(desired))
+        {
+            SettingsUsernameFeedback = "Username cannot be blank.";
+            SettingsUsernameFeedbackBrush = UiBrushes.Red;
+            return;
+        }
+
+        if (string.Equals(desired, Username, StringComparison.Ordinal))
+        {
+            SettingsUsernameFeedback = "New username is identical to your current username.";
+            SettingsUsernameFeedbackBrush = UiBrushes.Amber;
+            return;
+        }
+
+        try
+        {
+            IsUpdatingUsername = true;
+            SettingsUsernameFeedback = "";
+
+            var resp = await _api.UpdateUsernameAsync(desired);
+            Session.CurrentUser = resp.User;
+            Username = resp.User.Username;
+            SettingsNewUsername = resp.User.Username;
+            LoginUsernameInput = resp.User.Username;
+            DeleteConfirmUsernameInput = "";
+
+            SettingsUsernameFeedback = $"Username changed to '{Username}'.";
+            SettingsUsernameFeedbackBrush = UiBrushes.Green;
+            SetStatus($"Username updated to '{Username}'.", UiBrushes.Green);
+
+            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync());
+        }
+        catch (MarketApiException ex)
+        {
+            SettingsUsernameFeedback = ex.Message;
+            SettingsUsernameFeedbackBrush = UiBrushes.Red;
+        }
+        catch (Exception ex)
+        {
+            SettingsUsernameFeedback = $"Connection error: {ex.Message}";
+            SettingsUsernameFeedbackBrush = UiBrushes.Red;
+        }
+        finally
+        {
+            IsUpdatingUsername = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteAccountAsync()
+    {
+        if (!IsLoggedIn)
+            return;
+
+        if (!string.Equals(DeleteConfirmUsernameInput.Trim(), Username, StringComparison.Ordinal))
+        {
+            SettingsDeleteFeedback = $"Type your current username '{Username}' to confirm account deletion.";
+            SettingsDeleteFeedbackBrush = UiBrushes.Red;
+            return;
+        }
+
+        try
+        {
+            IsDeletingAccount = true;
+            SettingsDeleteFeedback = "";
+
+            var resp = await _api.DeleteAccountAsync();
+            SwitchUser();
+            LoginUsernameInput = "";
+            SetStatus($"Account '{resp.Username}' has been permanently deleted.", UiBrushes.Amber);
+
+            await RefreshListingsAsync();
+        }
+        catch (MarketApiException ex)
+        {
+            SettingsDeleteFeedback = ex.Message;
+            SettingsDeleteFeedbackBrush = UiBrushes.Red;
+        }
+        catch (Exception ex)
+        {
+            SettingsDeleteFeedback = $"Connection error: {ex.Message}";
+            SettingsDeleteFeedbackBrush = UiBrushes.Red;
+        }
+        finally
+        {
+            IsDeletingAccount = false;
+        }
+    }
 
     private void SetStatus(string message, IBrush brush)
     {
