@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using MarketClient.Models;
 using MarketClient.ViewModels;
 
@@ -50,6 +51,36 @@ public partial class MainWindow : Window
             sender is Button { DataContext: ListingDto listing })
         {
             await vm.CancelListingCommand.ExecuteAsync(listing);
+        }
+    }
+
+    private async void OnChooseProfilePictureClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm)
+            return;
+
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null)
+            return;
+
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Trader Profile Picture",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Images (PNG, JPEG, WEBP)")
+                {
+                    Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp"]
+                }
+            ]
+        });
+
+        var file = files.FirstOrDefault();
+        var localPath = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(localPath))
+        {
+            await vm.UploadProfilePictureFromFileAsync(localPath);
         }
     }
 }

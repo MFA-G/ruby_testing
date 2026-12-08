@@ -71,7 +71,9 @@ module Api
         dollars: user.dollars,
         euros: user.euros,
         trader_reputation: user.trader_reputation.to_f,
-        is_bot: user.is_bot
+        is_bot: user.is_bot,
+        profile_picture_url: user.profile_picture? ? "/api/account/profile_picture?v=#{user.avatar_updated_at&.to_i}" : nil,
+        profile_picture_storage: user.avatar_storage
       }
     end
 

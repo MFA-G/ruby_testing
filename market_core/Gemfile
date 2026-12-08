@@ -7,6 +7,8 @@ gem "pg", "~> 1.1"
 # Redis client + thread-safe connection pool for Puma workers publishing market events
 gem "redis", "~> 5.3"
 gem "connection_pool", "~> 2.4"
+# S3-compatible object storage for profile pictures (with local disk fallback).
+gem "aws-sdk-s3", "~> 1.177"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]

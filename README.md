@@ -177,6 +177,10 @@ All services work out of the box with defaults, or can be overridden via env var
 | `WS_ADDR` / `GO_WS_URL` | `:8080` / `ws://127.0.0.1:8080/ws` | Go, Avalonia |
 | `SNIPER_THRESHOLD` | `0.80` (snipe listings `< 80%` of `base_price`) | Go |
 | `TRADER_USERNAME` | `player_1` | Avalonia |
+| `S3_BUCKET` / `AWS_REGION` | *(optional — falls back to local disk)* | Rails |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | *(optional — see `.env.example` for local RustFS S3)* | Rails |
+| `S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` | `http://127.0.0.1:9000` / `true` (for local RustFS S3) | Rails |
+| `PROFILE_PICTURE_CACHE_TTL` | `3600` (seconds in Redis cache) | Rails |
 
 ---
 

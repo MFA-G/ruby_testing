@@ -33,6 +33,21 @@ services:
       timeout: 3s
       retries: 5
 
+  s3:
+    image: rustfs/rustfs:latest
+    container_name: tarkov_market_s3
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-tarkov_s3_key}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:-tarkov_s3_secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "${S3_API_PORT:-9000}:9000"
+      - "${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - s3_data:/data
+
 volumes:
   postgres_data:
   redis_data:
+  s3_data:

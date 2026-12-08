@@ -1,0 +1,15 @@
+# Profile picture storage backends (S3 primary with automatic local disk fallback).
+# Configure S3 via environment variables:
+#   S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+#   Optional: S3_ENDPOINT (for MinIO / LocalStack / R2), S3_FORCE_PATH_STYLE=true
+shared:
+  local:
+    root: <%= Rails.root.join(Rails.env.test? ? "tmp/storage/profile_pictures" : "storage/profile_pictures") %>
+
+  s3:
+    bucket: <%= ENV["S3_BUCKET"] %>
+    region: <%= ENV.fetch("AWS_REGION", "us-east-1") %>
+    access_key_id: <%= ENV["AWS_ACCESS_KEY_ID"] %>
+    secret_access_key: <%= ENV["AWS_SECRET_ACCESS_KEY"] %>
+    endpoint: <%= ENV["S3_ENDPOINT"] %>
+    force_path_style: <%= ENV.fetch("S3_FORCE_PATH_STYLE", "false") == "true" %>

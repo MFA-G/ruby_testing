@@ -102,6 +102,60 @@ public sealed class MarketApiClient : IDisposable
         return resp;
     }
 
+    public async Task<UpdateAccountResponse> UploadProfilePictureAsync(
+        string filePath,
+        bool isEdit,
+        CancellationToken ct = default)
+    {
+        var method = isEdit ? HttpMethod.Patch : HttpMethod.Post;
+        using var req = new HttpRequestMessage(method, "api/account/profile_picture");
+        using var form = new MultipartFormDataContent();
+        await using var fileStream = File.OpenRead(filePath);
+        using var streamContent = new StreamContent(fileStream);
+        form.Add(streamContent, "file", Path.GetFileName(filePath));
+        req.Content = form;
+
+        using var resp = await _http.SendAsync(req, ct);
+        var raw = await resp.Content.ReadAsStringAsync(ct);
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            ApiErrorResponse? parsed = null;
+            try { parsed = JsonSerializer.Deserialize<ApiErrorResponse>(raw, JsonOptions); }
+            catch { /* non-JSON error body */ }
+
+            var message = !string.IsNullOrWhiteSpace(parsed?.Message)
+                ? parsed.Message
+                : $"HTTP {(int)resp.StatusCode} {resp.ReasonPhrase}";
+
+            throw new MarketApiException((int)resp.StatusCode, parsed?.Error ?? "http_error", message);
+        }
+
+        return JsonSerializer.Deserialize<UpdateAccountResponse>(raw, JsonOptions)
+               ?? throw new InvalidOperationException("Empty JSON response from api/account/profile_picture");
+    }
+
+    public async Task<DeleteProfilePictureResponse> DeleteProfilePictureAsync(CancellationToken ct = default)
+    {
+        return await SendAsync<DeleteProfilePictureResponse>(
+            HttpMethod.Delete,
+            "api/account/profile_picture",
+            null,
+            ct);
+    }
+
+    public async Task<byte[]?> GetProfilePictureBytesAsync(CancellationToken ct = default)
+    {
+        using var resp = await _http.GetAsync("api/account/profile_picture", ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadAsByteArrayAsync(ct);
+    }
+
     public async Task<ItemsResponse> GetItemsAsync(CancellationToken ct = default)
     {
         return await SendAsync<ItemsResponse>(HttpMethod.Get, "api/items", null, ct);

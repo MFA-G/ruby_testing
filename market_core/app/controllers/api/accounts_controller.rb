@@ -26,6 +26,9 @@ module Api
     # Permanently deletes the authenticated human trader's account and associated records.
     def destroy
       deleted_username = current_user.username
+      avatar_key = current_user.avatar_key
+      avatar_storage = current_user.avatar_storage
+      user_id = current_user.id
 
       ActiveRecord::Base.transaction do
         listing_ids = current_user.listings.select(:id)
@@ -38,6 +41,11 @@ module Api
         Listing.where(seller_id: current_user.id).delete_all
         StashItem.where(user_id: current_user.id).delete_all
         current_user.destroy!
+      end
+
+      if avatar_key.present?
+        ProfilePictures::Storage.new.delete(key: avatar_key, storage: avatar_storage)
+        ProfilePictures::Cache.new.invalidate(user_id: user_id, avatar_key: avatar_key)
       end
 
       render json: { deleted: true, username: deleted_username }, status: :ok
