@@ -7,6 +7,7 @@ module Market
     CHANNEL_LISTING_UPDATED   = "listing_updated"
     CHANNEL_LISTING_CANCELLED = "listing_cancelled"
     CHANNEL_DROP_CLAIMED      = "drop_claimed"
+    CHANNEL_PROFILE_PICTURE   = "profile_picture_updated"
 
     def self.publish_listing_created(listing)
       payload = {
@@ -112,6 +113,19 @@ module Market
       }
 
       publish(CHANNEL_DROP_CLAIMED, payload)
+    end
+
+    def self.publish_profile_picture_updated(user, action:)
+      payload = {
+        event: action == "deleted" ? "PROFILE_PICTURE_DELETED" : "PROFILE_PICTURE_UPDATED",
+        action: action,
+        user_id: user.id,
+        username: user.username,
+        profile_picture_storage: user.avatar_storage,
+        timestamp: Time.current.iso8601
+      }
+
+      publish(CHANNEL_PROFILE_PICTURE, payload)
     end
 
     def self.publish(channel, payload)

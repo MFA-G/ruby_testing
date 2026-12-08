@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -148,6 +149,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanClaimDrop));
         OnPropertyChanged(nameof(CanUpdateUsername));
         OnPropertyChanged(nameof(CanDeleteAccount));
+        OnPropertyChanged(nameof(CanEditAvatar));
+        OnPropertyChanged(nameof(CanDeleteAvatar));
     }
 
     // --- Settings State ---
@@ -161,10 +164,36 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private IBrush _settingsDeleteFeedbackBrush = UiBrushes.Muted;
     [ObservableProperty] private bool _isDeletingAccount;
 
+    [ObservableProperty] private Bitmap? _profilePictureBitmap;
+    [ObservableProperty] private string _profilePictureStorageBadge = "NONE";
+    [ObservableProperty] private string _settingsAvatarFeedback = "";
+    [ObservableProperty] private IBrush _settingsAvatarFeedbackBrush = UiBrushes.Muted;
+    [ObservableProperty] private bool _isUpdatingAvatar;
+
+    public bool HasProfilePicture => ProfilePictureBitmap is not null;
+    public string ProfilePictureInitial => string.IsNullOrWhiteSpace(Username) ? "?" : Username.Trim()[0].ToString().ToUpperInvariant();
+    public string AvatarActionButtonText => HasProfilePicture ? "CHANGE PICTURE" : "ADD PICTURE";
+    public bool CanEditAvatar => IsLoggedIn && !IsUpdatingAvatar && !IsDeletingAccount;
+    public bool CanDeleteAvatar => IsLoggedIn && HasProfilePicture && !IsUpdatingAvatar && !IsDeletingAccount;
+
     public bool CanUpdateUsername => IsLoggedIn && !IsUpdatingUsername && !IsDeletingAccount;
     public bool CanDeleteAccount => IsLoggedIn && !IsDeletingAccount && !IsUpdatingUsername
         && !string.IsNullOrWhiteSpace(Username)
         && string.Equals(DeleteConfirmUsernameInput.Trim(), Username, StringComparison.Ordinal);
+
+    partial void OnProfilePictureBitmapChanged(Bitmap? oldValue, Bitmap? newValue)
+    {
+        oldValue?.Dispose();
+        OnPropertyChanged(nameof(HasProfilePicture));
+        OnPropertyChanged(nameof(AvatarActionButtonText));
+        OnPropertyChanged(nameof(CanDeleteAvatar));
+    }
+
+    partial void OnIsUpdatingAvatarChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditAvatar));
+        OnPropertyChanged(nameof(CanDeleteAvatar));
+    }
 
     partial void OnIsUpdatingUsernameChanged(bool value)
     {
@@ -176,10 +205,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanUpdateUsername));
         OnPropertyChanged(nameof(CanDeleteAccount));
+        OnPropertyChanged(nameof(CanEditAvatar));
+        OnPropertyChanged(nameof(CanDeleteAvatar));
     }
 
     partial void OnDeleteConfirmUsernameInputChanged(string value) => OnPropertyChanged(nameof(CanDeleteAccount));
-    partial void OnUsernameChanged(string value) => OnPropertyChanged(nameof(CanDeleteAccount));
+    partial void OnUsernameChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanDeleteAccount));
+        OnPropertyChanged(nameof(ProfilePictureInitial));
+    }
 
     public string FormattedRoubles => $"{Roubles:N0} ₽";
     public string FormattedDollars => $"${Dollars:N0}";
@@ -299,7 +334,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
                     : $"Logged in as '{Username}'.",
                 UiBrushes.Green);
 
-            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync(), RefreshDropsAsync());
+            await Task.WhenAll(RefreshListingsAsync(), RefreshStashAsync(), LoadRecentTradesAsync(), RefreshDropsAsync(), LoadProfilePictureAsync(resp.User));
         }
         catch (MarketApiException ex)
         {
@@ -340,6 +375,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         SettingsUsernameFeedback = "";
         DeleteConfirmUsernameInput = "";
         SettingsDeleteFeedback = "";
+        ProfilePictureBitmap = null;
+        ProfilePictureStorageBadge = "NONE";
+        SettingsAvatarFeedback = "";
     }
 
     private async Task LoadCatalogAsync()
@@ -1067,6 +1105,119 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         finally
         {
             IsUpdatingUsername = false;
+        }
+    }
+
+    public async Task LoadProfilePictureAsync(UserDto? user = null)
+    {
+        if (!IsLoggedIn)
+        {
+            ProfilePictureBitmap = null;
+            ProfilePictureStorageBadge = "NONE";
+            return;
+        }
+
+        var targetUser = user ?? Session.CurrentUser;
+        if (targetUser is null || string.IsNullOrWhiteSpace(targetUser.ProfilePictureUrl))
+        {
+            ProfilePictureBitmap = null;
+            ProfilePictureStorageBadge = "NONE";
+            return;
+        }
+
+        try
+        {
+            var bytes = await _api.GetProfilePictureBytesAsync();
+            if (bytes is null || bytes.Length == 0)
+            {
+                ProfilePictureBitmap = null;
+                ProfilePictureStorageBadge = "NONE";
+                return;
+            }
+
+            using var ms = new MemoryStream(bytes);
+            ProfilePictureBitmap = new Bitmap(ms);
+            ProfilePictureStorageBadge = string.IsNullOrWhiteSpace(targetUser.ProfilePictureStorage)
+                ? "LOCAL"
+                : targetUser.ProfilePictureStorage.ToUpperInvariant();
+        }
+        catch
+        {
+            ProfilePictureBitmap = null;
+        }
+    }
+
+    public async Task UploadProfilePictureFromFileAsync(string filePath)
+    {
+        if (!IsLoggedIn || string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        try
+        {
+            IsUpdatingAvatar = true;
+            SettingsAvatarFeedback = "";
+
+            var isEdit = HasProfilePicture;
+            var resp = await _api.UploadProfilePictureAsync(filePath, isEdit);
+            Session.CurrentUser = resp.User;
+            await LoadProfilePictureAsync(resp.User);
+
+            var backend = ProfilePictureStorageBadge;
+            SettingsAvatarFeedback = isEdit
+                ? $"Profile picture updated (stored via {backend})."
+                : $"Profile picture added (stored via {backend}).";
+            SettingsAvatarFeedbackBrush = UiBrushes.Green;
+            SetStatus($"Profile picture saved ({backend}).", UiBrushes.Green);
+        }
+        catch (MarketApiException ex)
+        {
+            SettingsAvatarFeedback = ex.Message;
+            SettingsAvatarFeedbackBrush = UiBrushes.Red;
+        }
+        catch (Exception ex)
+        {
+            SettingsAvatarFeedback = $"Upload error: {ex.Message}";
+            SettingsAvatarFeedbackBrush = UiBrushes.Red;
+        }
+        finally
+        {
+            IsUpdatingAvatar = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteProfilePictureAsync()
+    {
+        if (!IsLoggedIn || !HasProfilePicture)
+            return;
+
+        try
+        {
+            IsUpdatingAvatar = true;
+            SettingsAvatarFeedback = "";
+
+            var resp = await _api.DeleteProfilePictureAsync();
+            Session.CurrentUser = resp.User;
+            ProfilePictureBitmap = null;
+            ProfilePictureStorageBadge = "NONE";
+
+            SettingsAvatarFeedback = "Profile picture removed.";
+            SettingsAvatarFeedbackBrush = UiBrushes.Amber;
+            SetStatus("Profile picture removed.", UiBrushes.Amber);
+        }
+        catch (MarketApiException ex)
+        {
+            SettingsAvatarFeedback = ex.Message;
+            SettingsAvatarFeedbackBrush = UiBrushes.Red;
+        }
+        catch (Exception ex)
+        {
+            SettingsAvatarFeedback = $"Delete error: {ex.Message}";
+            SettingsAvatarFeedbackBrush = UiBrushes.Red;
+        }
+        finally
+        {
+            IsUpdatingAvatar = false;
         }
     }
 

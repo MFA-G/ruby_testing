@@ -12,6 +12,8 @@ public sealed class UserDto
     [JsonPropertyName("euros")] public long Euros { get; set; }
     [JsonPropertyName("trader_reputation")] public double TraderReputation { get; set; }
     [JsonPropertyName("is_bot")] public bool IsBot { get; set; }
+    [JsonPropertyName("profile_picture_url")] public string? ProfilePictureUrl { get; set; }
+    [JsonPropertyName("profile_picture_storage")] public string? ProfilePictureStorage { get; set; }
 }
 
 public sealed class ItemDto
@@ -246,6 +248,12 @@ public sealed class DeleteAccountResponse
 {
     [JsonPropertyName("deleted")] public bool Deleted { get; set; }
     [JsonPropertyName("username")] public string Username { get; set; } = "";
+}
+
+public sealed class DeleteProfilePictureResponse
+{
+    [JsonPropertyName("deleted")] public bool Deleted { get; set; }
+    [JsonPropertyName("user")] public UserDto User { get; set; } = new();
 }
 
 public sealed class DropStatusDto

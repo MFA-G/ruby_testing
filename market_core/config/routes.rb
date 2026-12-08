@@ -4,7 +4,9 @@ Rails.application.routes.draw do
 
   namespace :api do
     resource :session, only: %i[create]
-    resource :account, only: %i[update destroy]
+    resource :account, only: %i[update destroy] do
+      resource :profile_picture, only: %i[show create update destroy]
+    end
 
     resources :listings, only: %i[index create update destroy] do
       collection do

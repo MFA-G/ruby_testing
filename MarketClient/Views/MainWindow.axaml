@@ -17,6 +17,21 @@
           <Border Background="#242018" BorderBrush="#C2A878" BorderThickness="1" CornerRadius="3" Padding="8,4">
             <TextBlock Text="FLEA MARKET" Foreground="#C2A878" FontWeight="Bold" FontSize="13" LetterSpacing="1.5" />
           </Border>
+          <Border Width="38" Height="38" CornerRadius="4" ClipToBounds="True"
+                  Background="#222830" BorderBrush="#C2A878" BorderThickness="1">
+            <Grid>
+              <TextBlock Text="{Binding ProfilePictureInitial}"
+                         IsVisible="{Binding !HasProfilePicture}"
+                         Foreground="#C2A878"
+                         FontWeight="Bold"
+                         FontSize="16"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
+              <Image Source="{Binding ProfilePictureBitmap}"
+                     IsVisible="{Binding HasProfilePicture}"
+                     Stretch="UniformToFill" />
+            </Grid>
+          </Border>
           <StackPanel VerticalAlignment="Center">
             <TextBlock Text="{Binding Username}" FontSize="16" FontWeight="Bold" Foreground="#F3EFE8" />
             <TextBlock Text="{Binding FormattedRep}" FontSize="11" Foreground="#C2A878" />
@@ -413,6 +428,75 @@
         <ScrollViewer Margin="0,10,0,0">
           <StackPanel MaxWidth="620" HorizontalAlignment="Left" Spacing="16">
 
+            <!-- Profile Picture Card -->
+            <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="20">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="TRADER PROFILE // PROFILE PICTURE"
+                             Foreground="#C2A878"
+                             FontWeight="Bold"
+                             FontSize="13"
+                             LetterSpacing="1" />
+                  <TextBlock Text="Upload a PNG, JPEG, or WEBP avatar (max 5 MB). Uses S3 when configured with automatic local disk fallback and Redis caching."
+                             Foreground="#9CA3AF"
+                             FontSize="12"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                  <Border Grid.Column="0" Width="72" Height="72" CornerRadius="6" ClipToBounds="True"
+                          Background="#181C21" BorderBrush="#36404C" BorderThickness="1">
+                    <Grid>
+                      <TextBlock Text="{Binding ProfilePictureInitial}"
+                                 IsVisible="{Binding !HasProfilePicture}"
+                                 Foreground="#C2A878"
+                                 FontWeight="Bold"
+                                 FontSize="28"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                      <Image Source="{Binding ProfilePictureBitmap}"
+                             IsVisible="{Binding HasProfilePicture}"
+                             Stretch="UniformToFill" />
+                    </Grid>
+                  </Border>
+
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="STORAGE:" Foreground="#9CA3AF" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <Border Background="#181C21" BorderBrush="#36404C" BorderThickness="1" CornerRadius="3" Padding="8,2">
+                        <TextBlock Text="{Binding ProfilePictureStorageBadge}" Foreground="#F5E6C8" FontSize="11" FontWeight="Bold" />
+                      </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Button Content="{Binding AvatarActionButtonText}"
+                              Click="OnChooseProfilePictureClick"
+                              IsEnabled="{Binding CanEditAvatar}"
+                              Background="#2B2314"
+                              Foreground="#F59E0B"
+                              BorderBrush="#9E7628"
+                              FontWeight="Bold"
+                              Padding="14,8" />
+                      <Button Content="DELETE PICTURE"
+                              Command="{Binding DeleteProfilePictureCommand}"
+                              IsEnabled="{Binding CanDeleteAvatar}"
+                              Background="#2A1616"
+                              Foreground="#F87171"
+                              BorderBrush="#991B1B"
+                              FontWeight="Bold"
+                              Padding="14,8" />
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{Binding SettingsAvatarFeedback}"
+                           IsVisible="{Binding SettingsAvatarFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Foreground="{Binding SettingsAvatarFeedbackBrush}"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
             <!-- Change Username Card -->
             <Border Background="#111417" BorderBrush="#262C33" BorderThickness="1" CornerRadius="4" Padding="20">
               <StackPanel Spacing="12">
@@ -549,6 +633,19 @@
               </StackPanel>
             </StackPanel>
           </Border>
+
+          <!-- Item Details: This is for displaying additional information about the item -->
+          <!-- Will not be implemented soon -->
+          <!-- <Border Background="" BorderBrush="" BorderThickness-"" CornerRadius="" Padding="">\
+            <StackPanel Spacing="">
+              <TextBlock Text="{Binding ModalItemDetails}" FontSize="16" FontWeight="Light" Foreground="" />
+              <StackPanel Orientation="" Spacing="">
+                <TextBlock Text="{}" FontSize="" FontWeight="" Foreground="" />
+                <TextBlock Text="{}" FontSize="" FontWeight="" Foreground="" />
+                <TextBlock Text="{}" FontSize="" FontWeight="" Foreground="" />
+              </StackPanel>
+            </StackPanel>
+          </Border> -->
 
           <!-- Price input + Quick Presets -->
           <StackPanel Spacing="6">
